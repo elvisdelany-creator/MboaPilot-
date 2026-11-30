@@ -214,9 +214,8 @@ function reabonnerSansTransaction(db: Db, params: ReabonnerParams): Reabonnement
     statutFacture = "VALIDEE";
   }
 
-  if (statutFacture === "BROUILLON") {
-    enregistrerOperationEnAttente(db, { idFacture: facture.idFacture, numeroAbonnement: params.numeroAbonnement, type: "REABONNEMENT", avant: etatAvant, idHistoriqueAvant: reperHistorique });
-  }
+  // gardé aussi pour une vente payée : si son encaissement est annulé, l'opération pourra être défaite
+  enregistrerOperationEnAttente(db, { idFacture: facture.idFacture, numeroAbonnement: params.numeroAbonnement, type: "REABONNEMENT", avant: etatAvant, idHistoriqueAvant: reperHistorique });
 
   return { numeroAbonnement: params.numeroAbonnement, idFacture: facture.idFacture, jetonVerification: facture.jetonVerification, statutFacture, montantTaxe };
 }

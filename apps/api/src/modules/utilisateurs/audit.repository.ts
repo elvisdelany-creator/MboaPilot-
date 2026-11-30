@@ -260,7 +260,7 @@ export function listerJournalUnifie(db: Db, filtre: JournalUnifieFiltre = {}): E
         tableCible: "facture",
         idCible: String(f.idFacture),
         valeurAvant: null,
-        valeurApres: JSON.stringify({ type: f.type === "AVOIR" ? "Avoir" : "Vente", statut: f.statut, client: clientNom === null ? "Sans client" : `${clientPrenom} ${clientNom}`, totalTtc: f.montantTotal, tva: f.montantTaxe }),
+        valeurApres: JSON.stringify({ type: f.type === "AVOIR" ? "Avoir" : "Vente", statut: f.annuleeLe ? "ANNULEE" : f.statut, client: clientNom === null ? "Sans client" : `${clientPrenom} ${clientNom}`, totalTtc: f.montantTotal, tva: f.montantTaxe }),
         dateAction: f.dateCreation,
       });
     }
@@ -287,7 +287,7 @@ export function listerJournalUnifie(db: Db, filtre: JournalUnifieFiltre = {}): E
         tableCible: "paiement",
         idCible: String(p.idPaiement),
         valeurAvant: null,
-        valeurApres: JSON.stringify({ idFacture: p.idFacture, mode: p.mode, montant: p.montant, ...nonNul({ banque: p.banque, reference }) }),
+        valeurApres: JSON.stringify({ idFacture: p.idFacture, mode: p.mode, montant: p.montant, ...nonNul({ banque: p.banque, reference, annulationDe: p.annulationDe }) }),
         dateAction: p.datePaiement,
       });
     }

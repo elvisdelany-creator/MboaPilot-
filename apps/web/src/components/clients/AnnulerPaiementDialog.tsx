@@ -59,8 +59,10 @@ export function AnnulerPaiementDialog({ paiement, onFerme, onSucces }: Props) {
         <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
           <p className="text-sm text-card-foreground">
-            Ce paiement sera définitivement retiré (encaissement mal saisi : mauvais mode ou mauvais montant). Si c'était le seul
-            encaissement de la facture, elle repassera en attente. Cette action est journalisée et irréversible.
+            Pour un encaissement mal saisi (mauvais mode ou mauvais montant). Il reste dans l'historique, et une annulation de même montant
+            est inscrite à la date d'aujourd'hui : les jours passés ne changent pas, la caisse du jour en tient compte. Si c'était le seul
+            encaissement d'une facture sans avoir, la vente repasse en attente et sort du chiffre d'affaires d'aujourd'hui. Action
+            journalisée et définitive.
           </p>
         </div>
 

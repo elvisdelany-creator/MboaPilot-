@@ -59,7 +59,7 @@ function calculerSoldeCommission(db: Db, idApporteur: number) {
   const montantCommissionConfirmee = db
     .select()
     .from(schema.suiviCommissionCanalplus)
-    .where(and(eq(schema.suiviCommissionCanalplus.apporteurId, idApporteur), eq(schema.suiviCommissionCanalplus.statut, "CONFIRMEE")))
+    .where(and(eq(schema.suiviCommissionCanalplus.apporteurId, idApporteur), eq(schema.suiviCommissionCanalplus.statut, "CONFIRMEE"), eq(schema.suiviCommissionCanalplus.suspendue, 0)))
     .all()
     .reduce((total, s) => total + s.montantCommission, 0);
 
@@ -110,7 +110,7 @@ export function construireFicheApporteur(db: Db, idApporteur: number, siteId?: n
 
   const abonnementsDuSite = new Set(db.select({ numero: schema.abonnement.numeroAbonnement }).from(schema.abonnement).where(eq(schema.abonnement.siteId, siteId)).all().map((a) => a.numero));
   commissionsCanalplus = commissionsCanalplus.filter((c) => abonnementsDuSite.has(c.numeroAbonnement));
-  const montantCommissionConfirmee = commissionsCanalplus.filter((c) => c.statut === "CONFIRMEE").reduce((total, c) => total + c.montantCommission, 0);
+  const montantCommissionConfirmee = commissionsCanalplus.filter((c) => c.statut === "CONFIRMEE" && c.suspendue === 0).reduce((total, c) => total + c.montantCommission, 0);
   return { apporteur, abonnes, chiffreAffaires, commissionsCanalplus, reglements: [], montantCommissionConfirmee, montantCommissionRegle: 0, soldeCommissionDu: 0 };
 }
 

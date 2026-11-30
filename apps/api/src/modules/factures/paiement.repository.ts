@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { erreurDetailsPaiement, jourDouala } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
@@ -73,6 +74,18 @@ export function paiementMobileEnCours(db: Db, idFacture: number): boolean {
     .some((t) => new Date(t.dateExpiration).getTime() > Date.now());
 }
 
+export const MESSAGE_VENTE_ANNULEE = "Cette vente est annulée : elle ne s'encaisse plus. Enregistrez une nouvelle vente";
+
+// un encaissement « actif » compte encore : ni annulé, ni ligne d'annulation
+export function paiementActif(db: Db) {
+  const annulation = alias(schema.paiement, "annulation");
+  return and(isNull(schema.paiement.annulationDe), notExists(db.select({ id: annulation.idPaiement }).from(annulation).where(eq(annulation.annulationDe, schema.paiement.idPaiement))));
+}
+
+export function estAnnule(db: Db, idPaiement: number): boolean {
+  return db.select().from(schema.paiement).where(eq(schema.paiement.annulationDe, idPaiement)).get() !== undefined;
+}
+
 export const MESSAGE_MOBILE_CONFIRME =
   "Ce paiement Mobile Money a été confirmé par l'opérateur : le client a été débité. Il ne s'annule pas ; corrigez la vente par un avoir avec remboursement";
 
@@ -94,6 +107,9 @@ const nettoyer = (valeur: unknown): string | undefined => (typeof valeur === "st
 // donc EN_ATTENTE de rapprochement, les autres modes n'ont aucun statut
 // (null, notion non applicable).
 export function creerPaiement(db: Db, params: CreerPaiementParams) {
+  if (params.montant > 0 && db.select().from(schema.facture).where(eq(schema.facture.idFacture, params.idFacture)).get()?.annuleeLe) {
+    throw new Error(MESSAGE_VENTE_ANNULEE);
+  }
   // un chèque sans numéro ou un virement sans référence ne se rapproche plus du relevé de banque : la règle des écrans de caisse est aussi celle du
   // serveur, quel que soit le client qui l'appelle. Un remboursement (montant négatif, avoir) sort de l'argent : aucun détail à exiger.
   if (params.montant > 0) {
@@ -140,7 +156,9 @@ export function listerVirementsARapprocher(db: Db, siteId: number, limite = LIMI
   const enAttente = and(
     eq(schema.facture.siteId, siteId),
     eq(schema.paiement.mode, "VIREMENT"),
-    eq(schema.paiement.statutRapprochement, "EN_ATTENTE")
+    eq(schema.paiement.statutRapprochement, "EN_ATTENTE"),
+    // un virement annulé n'est plus attendu sur le relevé
+    paiementActif(db)
   );
   const total =
     db
@@ -181,6 +199,7 @@ export function listerVirementsARapprocher(db: Db, siteId: number, limite = LIMI
 export function confirmerRapprochementVirement(db: Db, idPaiement: number, acteurId: number) {
   const paiement = db.select().from(schema.paiement).where(eq(schema.paiement.idPaiement, idPaiement)).get();
   if (!paiement) throw new Error(`Paiement ${idPaiement} introuvable`);
+  if (paiement.annulationDe !== null || estAnnule(db, idPaiement)) throw new Error("Cet encaissement est annulé : il n'y a rien à rapprocher");
   if (paiement.mode !== "VIREMENT") throw new Error("Seul un paiement par virement peut faire l'objet d'un rapprochement");
   if (paiement.statutRapprochement === "RAPPROCHE") throw new Error("Ce virement est déjà rapproché");
 

@@ -159,12 +159,13 @@ describe("défaut 4 : on n'annule pas un encaissement qui a déjà été rembour
     expect(db.select().from(schema.journalAudit).where(eq(schema.journalAudit.tableCible, "paiement")).all()).toHaveLength(0);
   });
 
-  it("une fois le remboursement annulé, l'encaissement s'annule et la facture repasse en brouillon", () => {
+  it("une fois le remboursement annulé, l'encaissement s'annule à son tour", () => {
     const { idFacture, encaissement, remboursement } = venteRemboursee();
 
     annulerPaiement(db, { idPaiement: remboursement.idPaiement, userId });
-    expect(annulerPaiement(db, { idPaiement: encaissement.idPaiement, userId })).toMatchObject({ totalPaye: 0, statutFacture: "BROUILLON" });
-    expect(paiementsDe(idFacture)).toHaveLength(0);
+    // la facture porte un avoir : elle reste validée, sinon son montant serait retiré deux fois des ventes
+    expect(annulerPaiement(db, { idPaiement: encaissement.idPaiement, userId })).toMatchObject({ totalPaye: 0, statutFacture: "VALIDEE" });
+    expect(paiementsDe(idFacture).map((p) => p.montant)).toEqual([encaissement.montant, remboursement.montant, -remboursement.montant, -encaissement.montant]);
   });
 
   it("un second encaissement reste annulable tant que les remboursements restent couverts", () => {

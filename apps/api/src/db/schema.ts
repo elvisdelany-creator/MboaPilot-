@@ -281,6 +281,9 @@ export const suiviCommissionCanalplus = sqliteTable("suivi_commission_canalplus"
   montantCommission: integer("montant_commission").notNull(),
   dateFinProbatoire: text("date_fin_probatoire").notNull(),
   statut: text("statut", { enum: ["EN_COURS", "CONFIRMEE", "ANNULEE"] }).notNull().default("EN_COURS"),
+  // 1 tant que le recrutement n'est plus payé (encaissement annulé) : la période probatoire continue d'être suivie, mais la commission
+  // n'est ni affichée comme due, ni réglable
+  suspendue: integer("suspendue").notNull().default(0),
 }, (t) => ({
   abonnementIdx: index("idx_suivi_commission_abonnement").on(t.numeroAbonnement),
 }));
@@ -433,6 +436,9 @@ export const facture = sqliteTable("facture", {
   montantTaxe: integer("montant_taxe").notNull().default(0),
   creePar: integer("cree_par").notNull().references(() => utilisateur.idUser),
   dateCreation: text("date_creation").notNull().default(now),
+  // vente validée un jour puis annulée : la facture et ses écritures restent (le passé ne change pas), mais elle n'est plus due, ni
+  // encaissable. Une vente jamais validée s'efface, elle, entièrement.
+  annuleeLe: text("annulee_le"),
   jetonVerification: text("jeton_verification").notNull().default(jetonAleatoire),
 }, (t) => ({
   // 11.1 : indicateurs du jour et courbe de CA = factures d'un site, d'un statut, sur une plage de dates
@@ -440,6 +446,19 @@ export const facture = sqliteTable("facture", {
   abonneIdx: index("idx_facture_abonne").on(t.idAbonne),
   dateIdx: index("idx_facture_date").on(t.dateCreation, t.idFacture),
   origineIdx: index("idx_facture_origine").on(t.factureOrigineId),
+}));
+
+// Ce qui fait le chiffre d'affaires : une ligne +1 le jour où une facture devient VALIDEE, une ligne −1 le jour où elle cesse de l'être. Les
+// rapports comptent ces écritures à leur date, jamais la date de création ni le statut du moment : un jour terminé ne change plus. Écrite par des
+// déclencheurs de la base (migration 0040) sur la table facture, quel que soit le chemin qui la modifie.
+export const ecritureVente = sqliteTable("ecriture_vente", {
+  idEcriture: integer("id_ecriture").primaryKey({ autoIncrement: true }),
+  idFacture: integer("id_facture").notNull().references(() => facture.idFacture),
+  sens: integer("sens").notNull(),
+  dateEcriture: text("date_ecriture").notNull().default(now),
+}, (t) => ({
+  dateIdx: index("idx_ecriture_vente_date").on(t.dateEcriture, t.idFacture, t.sens),
+  factureIdx: index("idx_ecriture_vente_facture").on(t.idFacture, t.dateEcriture),
 }));
 
 export const ligneVente = sqliteTable("ligne_vente", {
@@ -453,6 +472,9 @@ export const ligneVente = sqliteTable("ligne_vente", {
   // correctement sans logique spécifique.
   idOption: integer("id_option").references(() => optionComplement.idOption),
   numeroAbonnement: integer("numero_abonnement").references(() => abonnement.numeroAbonnement),
+  // formule de l'abonnement AU MOMENT de la vente : un reçu ou un journal ancien ne prend pas la formule d'aujourd'hui. Remplie par un
+  // déclencheur de la base (migration 0040) pour toute ligne rattachée à un abonnement ; un avoir reprend celle de la ligne qu'il corrige.
+  idFormule: integer("id_formule").references(() => formule.idFormule),
   quantite: integer("quantite").notNull().default(1),
   prixApplique: integer("prix_applique").notNull(),
   // 6.4, 7.1 : "le tarif appliqué sur chaque ligne tient compte d'une
@@ -496,10 +518,14 @@ export const paiement = sqliteTable("paiement", {
   // comptant et au chèque qui sont "Immédiate" — seul un virement démarre
   // en attente ; les autres modes n'ont pas de notion de rapprochement (null).
   statutRapprochement: text("statut_rapprochement", { enum: ["EN_ATTENTE", "RAPPROCHE"] }),
+  // annuler un encaissement ne l'efface pas : une ligne de montant opposé, datée du jour de l'annulation, désigne celui qu'elle annule
+  annulationDe: integer("annulation_de").references((): AnySQLiteColumn => paiement.idPaiement),
   datePaiement: text("date_paiement").notNull().default(now),
 }, (t) => ({
   // idempotence des callbacks Orange Money : un même événement ne doit jamais créer deux paiements
   referenceUnique: uniqueIndex("idx_paiement_reference").on(t.referenceTransaction),
+  // un encaissement ne s'annule qu'une fois
+  annulationUnique: uniqueIndex("idx_paiement_annulation").on(t.annulationDe),
   factureIdx: index("idx_paiement_facture").on(t.idFacture),
   dateIdx: index("idx_paiement_date").on(t.datePaiement),
 }));
@@ -522,9 +548,9 @@ export const transactionMobileMoney = sqliteTable("transaction_mobile_money", {
 }));
 
 // 7.2, 7.3, 7.4 : réabonnement, changement de formule et échange de matériel modifient un abonnement existant dès la création de
-// leur facture, même quand le paiement (Mobile Money) n'est pas encore là. Tant que la facture reste BROUILLON, cette ligne garde
-// de quoi défaire l'opération s'il n'aboutit jamais : l'état de l'abonnement avant et après, les lignes d'historique créées et,
-// pour un échange, le matériel concerné (JSON). Écrite seulement quand la facture reste BROUILLON.
+// leur facture, même quand le paiement (Mobile Money) n'est pas encore là. Cette ligne garde de quoi défaire l'opération s'il n'aboutit
+// jamais, ou si son encaissement est annulé : l'état de l'abonnement avant et après, les lignes d'historique créées et, pour un échange,
+// le matériel concerné (JSON). Elle ne sert que tant que la facture est BROUILLON.
 export const operationAbonnementEnAttente = sqliteTable("operation_abonnement_en_attente", {
   idFacture: integer("id_facture").primaryKey().references(() => facture.idFacture),
   numeroAbonnement: integer("numero_abonnement").notNull().references(() => abonnement.numeroAbonnement),

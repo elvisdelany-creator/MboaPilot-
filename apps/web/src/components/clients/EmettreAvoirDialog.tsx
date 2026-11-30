@@ -137,7 +137,7 @@ export function EmettreAvoirDialog({ facture, onFerme, onSucces }: Props) {
                   onCheckedChange={(v) => basculerLigne(ligne, v === true)}
                 />
                 <Label htmlFor={`avoir-ligne-${ligne.idLigne}`} className="flex-1 font-normal text-card-foreground">
-                  {ligne.libelleProduit ?? ligne.libelleKit ?? "Abonnement"}
+                  {ligne.libelle}
                   <span className="ml-1 text-xs text-muted-foreground">
                     {/* une ligne remisée qui ne se divise pas juste s'affiche avec son total, jamais avec un prix unitaire arrondi */}
                     {ligne.prixApplique % ligne.quantite === 0
@@ -154,7 +154,7 @@ export function EmettreAvoirDialog({ facture, onFerme, onSucces }: Props) {
                   type="number"
                   min={1}
                   max={ligne.quantiteDisponible}
-                  aria-label={`Quantité à créditer — ${ligne.libelleProduit ?? ligne.libelleKit ?? "Abonnement"}`}
+                  aria-label={`Quantité à créditer — ${ligne.libelle}`}
                   disabled={!coche}
                   value={selection[ligne.idLigne] ?? ligne.quantiteDisponible}
                   onChange={(e) =>

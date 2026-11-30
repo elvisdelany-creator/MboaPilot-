@@ -372,6 +372,8 @@ export interface SuiviCommissionCanalplus {
   montantCommission: number;
   dateFinProbatoire: string;
   statut: StatutCommission;
+  // 1 : recrutement redevenu impayé — rien n'est dû tant qu'il n'est pas encaissé de nouveau
+  suspendue: number;
 }
 
 // 6.3 : "historique de règlement de ses commissions" — paiement effectivement
@@ -437,6 +439,8 @@ export interface Facture {
   montantTotal: number;
   creePar: number;
   dateCreation: string;
+  // vente annulée : la facture reste dans l'historique, plus rien n'est dû
+  annuleeLe: string | null;
 }
 
 export interface MaterielAbonne {
@@ -469,6 +473,8 @@ export interface Paiement {
   // RAPPROCHE une fois confirmé ; null pour les autres modes (non applicable)
   statutRapprochement: "EN_ATTENTE" | "RAPPROCHE" | null;
   datePaiement: string;
+  // ligne d'annulation (montant opposé) : l'encaissement qu'elle annule
+  annulationDe: number | null;
 }
 
 // 4.4, 8.3, 8.4 : notification client (SMS/e-mail) envoyée pour une alerte
@@ -538,6 +544,7 @@ export interface VerificationFacture {
     type: "VENTE" | "AVOIR";
     statut: "BROUILLON" | "VALIDEE";
     montantTotal: number;
+    annulee: boolean;
   };
   entreprise: { nom: string; devise: string };
   site: { nom: string };

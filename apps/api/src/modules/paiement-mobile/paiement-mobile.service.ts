@@ -2,9 +2,9 @@ import { eq, sql } from "drizzle-orm";
 import { peutTransitionnerPaiementMobile } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
-import { paiementMobileEnCours } from "../factures/paiement.repository.js";
+import { MESSAGE_VENTE_ANNULEE, paiementMobileEnCours } from "../factures/paiement.repository.js";
+import { validerFacture } from "../factures/validation-facture.js";
 import type { FournisseurPaiementMobile, ParcoursPaiementMobile, StatutFournisseur } from "./fournisseur.js";
-import { creerSuiviCommissionCanalplus } from "../abonnements/suivi-commission-canalplus.repository.js";
 import { verifierEntier } from "../../lib/validation.js";
 import { telephoneObligatoire } from "../../lib/champs-texte.js";
 
@@ -39,6 +39,7 @@ export async function initierPaiementMobile(db: Db, fournisseur: FournisseurPaie
   const facture = db.select().from(schema.facture).where(eq(schema.facture.idFacture, params.idFacture)).get();
   if (!facture) throw new Error(`Facture ${params.idFacture} introuvable`);
   if (facture.type === "AVOIR") throw new Error("Une facture d'avoir ne peut pas être payée par Mobile Money");
+  if (facture.annuleeLe) throw new Error(MESSAGE_VENTE_ANNULEE);
   // un client débité au-delà de ce qu'il doit n'est remboursable que par un avoir : on refuse en amont
   const solde = soldeDuFacture(db, facture);
   // une facture VALIDEE (acompte déjà encaissé) peut régler son solde par Mobile Money ; seule une facture soldée est refusée
@@ -166,26 +167,8 @@ export async function actualiserStatutTransaction(db: Db, fournisseur: Fournisse
             referenceTransaction: referenceFournisseurTransaction,
           })
           .run();
-        db.update(schema.facture).set({ statut: "VALIDEE" }).where(eq(schema.facture.idFacture, transaction.idFacture)).run();
-
-        // 6.2, 6.6 : promeut la commission CANAL+ calculée au recrutement
-        // (mise en attente car le paiement était différé) en un vrai suivi,
-        // maintenant que la facture est réellement VALIDEE.
-        const enAttente = db
-          .select()
-          .from(schema.commissionCanalplusEnAttente)
-          .where(eq(schema.commissionCanalplusEnAttente.idFacture, transaction.idFacture))
-          .get();
-        if (enAttente) {
-          creerSuiviCommissionCanalplus(db, {
-            numeroAbonnement: enAttente.numeroAbonnement,
-            vendeurId: enAttente.vendeurId,
-            apporteurId: enAttente.apporteurId ?? undefined,
-            montantCommission: enAttente.montantCommission,
-            dateFinProbatoire: enAttente.dateFinProbatoire,
-          });
-          db.delete(schema.commissionCanalplusEnAttente).where(eq(schema.commissionCanalplusEnAttente.idFacture, transaction.idFacture)).run();
-        }
+        // valide la facture et promeut la commission CANAL+ calculée au recrutement, mise en attente car le paiement était différé
+        validerFacture(db, transaction.idFacture);
       }
     }
 

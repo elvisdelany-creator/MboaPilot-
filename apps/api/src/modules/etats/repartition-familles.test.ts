@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { creerDbTest } from "../../test-utils/db.js";
 import * as schema from "../../db/schema.js";
 import { creerResolveurFamilleLigne } from "../tableau-bord/tableau-bord.service.js";
-import { facturesDeLaPeriode } from "../export-comptable/export-comptable.service.js";
+import { plage } from "../export-comptable/export-comptable.service.js";
+import { facturesAyantEcriture } from "../factures/ecritures-vente.js";
 import { repartitionFamilles } from "./etat-ventes.service.js";
 
 // Test grandeur nature (100 000 factures sur un an) : l'état des ventes mettait 23 secondes, dont plus de la moitié à retrouver la famille de
@@ -36,6 +37,7 @@ function preparer(nombreFactures: number) {
   const produits = (["BIEN", "BIEN", "SERVICE", "SAV"] as const).map((type, i) => db.insert(schema.produit).values({ siteId, type, libelle: `Article ${i}`, prixVente: 1000 }).returning().get().idProduit);
   const alea = generateur(11);
   const facturesSav: number[] = [];
+  const dejaVendues: number[] = [];
   for (let i = 0; i < nombreFactures; i++) {
     const jour = 1 + alea(30);
     const date = `2026-11-${String(jour).padStart(2, "0")} ${String(alea(23)).padStart(2, "0")}:00:00`;
@@ -47,8 +49,11 @@ function preparer(nombreFactures: number) {
     for (let l = 0; l < 1 + alea(3); l++) {
       // toutes les natures de ligne, y compris les combinaisons (abonnement + kit, abonnement + option) et la ligne sans rien (« Autre »)
       const nature = alea(8);
-      db.insert(schema.ligneVente)
+      // une ligne sur huit corrige (avoir) une ligne déjà vendue : elle doit prendre sa famille, y compris quand c'est une réparation
+      const ligneOrigineId = dejaVendues.length > 0 && alea(8) === 0 ? dejaVendues[alea(dejaVendues.length)] : null;
+      const inseree = db.insert(schema.ligneVente)
         .values({
+          ligneOrigineId,
           idFacture: f.idFacture,
           numeroAbonnement: nature === 0 || nature === 1 ? abonnements[alea(abonnements.length)] : null,
           idKit: nature === 1 || nature === 2 ? kits[alea(kits.length)] : null,
@@ -57,7 +62,9 @@ function preparer(nombreFactures: number) {
           quantite: 1 + alea(3),
           prixApplique: alea(5) === 0 ? -500 : 700 + alea(5) * 100,
         })
-        .run();
+        .returning()
+        .get();
+      dejaVendues.push(inseree.idLigne);
     }
     // quelques factures de dossier SAV : tout leur chiffre d'affaires est du SAV, quelle que soit la nature des lignes
     if (i % 7 === 0 && f.statut === "VALIDEE") {
@@ -77,7 +84,7 @@ describe("repartitionFamilles : calcul groupé", () => {
       .select({ ligne: schema.ligneVente })
       .from(schema.ligneVente)
       .innerJoin(schema.facture, eq(schema.ligneVente.idFacture, schema.facture.idFacture))
-      .where(facturesDeLaPeriode(db, siteId, PERIODE))
+      .where(facturesAyantEcriture(db, siteId, plage(PERIODE)))
       .all();
     const resoudre = creerResolveurFamilleLigne(db);
     const attendu = new Map<string, number>();

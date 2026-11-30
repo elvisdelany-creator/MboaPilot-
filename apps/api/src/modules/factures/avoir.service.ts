@@ -6,6 +6,7 @@ import { enregistrerMouvement } from "../stock/stock.repository.js";
 import { restituerComposantsKit } from "../stock/stock.service.js";
 import { verifierEntier } from "../../lib/validation.js";
 import { creerPaiement } from "./paiement.repository.js";
+import { libelleLigneVente } from "./libelle-ligne.js";
 
 export interface LigneAvoirInput {
   idLigneOrigine: number;
@@ -57,17 +58,14 @@ function dejaCrediteLigne(db: Db, idLigne: number): { quantite: number; montant:
     .reduce((total, l) => ({ quantite: total.quantite + l.quantite, montant: total.montant - l.prixApplique }), { quantite: 0, montant: 0 });
 }
 
-// ce que l'utilisateur reconnaît à l'écran : l'article, le kit ou l'abonnement, jamais le numéro de ligne interne
-function libelleLigne(db: Db, ligne: { idProduit: number | null; idKit: number | null; numeroAbonnement: number | null }): string {
-  if (ligne.idProduit !== null) {
-    const produit = db.select().from(schema.produit).where(eq(schema.produit.idProduit, ligne.idProduit)).get();
-    if (produit) return produit.libelle;
-  }
-  if (ligne.idKit !== null) {
-    const kit = db.select().from(schema.kit).where(eq(schema.kit.idKit, ligne.idKit)).get();
-    if (kit) return kit.libelle;
-  }
-  return ligne.numeroAbonnement !== null ? `Abonnement n°${ligne.numeroAbonnement}` : "cette ligne";
+// ce que l'utilisateur reconnaît à l'écran : l'article, le kit, l'option ou la formule vendue, jamais le numéro de ligne interne
+function libelleLigne(db: Db, ligne: { idProduit: number | null; idKit: number | null; idOption: number | null; idFormule: number | null }): string {
+  return libelleLigneVente({
+    produit: ligne.idProduit === null ? null : db.select().from(schema.produit).where(eq(schema.produit.idProduit, ligne.idProduit)).get()?.libelle,
+    kit: ligne.idKit === null ? null : db.select().from(schema.kit).where(eq(schema.kit.idKit, ligne.idKit)).get()?.libelle,
+    option: ligne.idOption === null ? null : db.select().from(schema.optionComplement).where(eq(schema.optionComplement.idOption, ligne.idOption)).get()?.libelle,
+    formule: ligne.idFormule === null ? null : db.select().from(schema.formule).where(eq(schema.formule.idFormule, ligne.idFormule)).get()?.libelle,
+  });
 }
 
 function creerAvoirSansTransaction(db: Db, params: CreerAvoirParams): AvoirResultat {
@@ -99,6 +97,8 @@ function creerAvoirSansTransaction(db: Db, params: CreerAvoirParams): AvoirResul
       ligneOrigineId: ligneOrigine.idLigne,
       idProduit: ligneOrigine.idProduit,
       idKit: ligneOrigine.idKit,
+      idOption: ligneOrigine.idOption,
+      idFormule: ligneOrigine.idFormule,
       numeroAbonnement: ligneOrigine.numeroAbonnement,
       quantite: ligneInput.quantite,
       prixApplique: -montant,
@@ -139,6 +139,8 @@ function creerAvoirSansTransaction(db: Db, params: CreerAvoirParams): AvoirResul
         idFacture: factureAvoir.idFacture,
         idProduit: ligne.idProduit,
         idKit: ligne.idKit,
+        idOption: ligne.idOption,
+        idFormule: ligne.idFormule,
         numeroAbonnement: ligne.numeroAbonnement,
         quantite: ligne.quantite,
         prixApplique: ligne.prixApplique,
@@ -214,18 +216,24 @@ export function listerLignesFacture(db: Db, idFacture: number) {
       quantite: schema.ligneVente.quantite,
       prixApplique: schema.ligneVente.prixApplique,
       ligneOrigineId: schema.ligneVente.ligneOrigineId,
+      idOption: schema.ligneVente.idOption,
       libelleProduit: schema.produit.libelle,
       libelleKit: schema.kit.libelle,
+      libelleOption: schema.optionComplement.libelle,
+      libelleFormule: schema.formule.libelle,
     })
     .from(schema.ligneVente)
     .leftJoin(schema.produit, eq(schema.ligneVente.idProduit, schema.produit.idProduit))
     .leftJoin(schema.kit, eq(schema.ligneVente.idKit, schema.kit.idKit))
+    .leftJoin(schema.optionComplement, eq(schema.ligneVente.idOption, schema.optionComplement.idOption))
+    .leftJoin(schema.formule, eq(schema.ligneVente.idFormule, schema.formule.idFormule))
     .where(eq(schema.ligneVente.idFacture, idFacture))
     .all();
   // la fenêtre d'avoir doit savoir ce qui a déjà été crédité (quantité, pour ne pas proposer ce que le serveur refusera ; montant, pour
   // annoncer exactement ce que l'avoir reprendra)
   return lignes.map((l) => {
     const deja = dejaCrediteLigne(db, l.idLigne);
-    return { ...l, quantiteDisponible: l.quantite - deja.quantite, montantDejaCredite: deja.montant };
+    const libelle = libelleLigneVente({ produit: l.libelleProduit, kit: l.libelleKit, option: l.libelleOption, formule: l.libelleFormule });
+    return { ...l, libelle, quantiteDisponible: l.quantite - deja.quantite, montantDejaCredite: deja.montant };
   });
 }

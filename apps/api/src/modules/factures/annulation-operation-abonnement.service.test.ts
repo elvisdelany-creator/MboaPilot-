@@ -176,10 +176,12 @@ describe("annulerFactureEnAttente : opérations sur un abonnement existant", () 
     expect(db.select().from(schema.transactionMobileMoney).all()).toHaveLength(0);
   });
 
-  it("n'enregistre rien quand l'opération est payée aussitôt", () => {
-    reabonner(db, { siteId, userId, aujourdHui: "2026-10-05", numeroAbonnement, montantEncaisse: 10500 });
+  it("payée aussitôt : garde de quoi la défaire si l'encaissement est annulé, sans la proposer à l'annulation", () => {
+    const reab = reabonner(db, { siteId, userId, aujourdHui: "2026-10-05", numeroAbonnement, montantEncaisse: 10500 });
 
-    expect(db.select().from(schema.operationAbonnementEnAttente).all()).toHaveLength(0);
+    expect(db.select().from(schema.operationAbonnementEnAttente).all()).toMatchObject([{ idFacture: reab.idFacture, type: "REABONNEMENT" }]);
+    expect(listerVentesEnAttente(db, siteId)).toEqual([]);
+    expect(() => annulerFactureEnAttente(db, { idFacture: reab.idFacture, userId })).toThrow(/déjà encaissée/);
   });
 
   it("apparaissent dans la liste avec leur type et l'abonnement concerné", () => {

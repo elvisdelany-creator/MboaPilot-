@@ -170,16 +170,15 @@ function echangerMaterielSansTransaction(db: Db, params: EchangerMaterielParams)
     statutFacture = "VALIDEE";
   }
 
-  if (statutFacture === "BROUILLON") {
-    enregistrerOperationEnAttente(db, {
-      idFacture: facture.idFacture,
-      numeroAbonnement: params.numeroAbonnement,
-      type: "ECHANGE_MATERIEL",
-      avant: etatAvant,
-      idHistoriqueAvant: reperHistorique,
-      materiel: { idNouveau: nouveauMateriel.idMateriel, idsRemplaces: ancienMateriel.map((m) => m.idMateriel), idProduit: params.idProduit, siteId: params.siteId },
-    });
-  }
+  // gardé aussi pour une vente payée : si son encaissement est annulé, l'opération pourra être défaite
+  enregistrerOperationEnAttente(db, {
+    idFacture: facture.idFacture,
+    numeroAbonnement: params.numeroAbonnement,
+    type: "ECHANGE_MATERIEL",
+    avant: etatAvant,
+    idHistoriqueAvant: reperHistorique,
+    materiel: { idNouveau: nouveauMateriel.idMateriel, idsRemplaces: ancienMateriel.map((m) => m.idMateriel), idProduit: params.idProduit, siteId: params.siteId },
+  });
 
   return {
     idMateriel: nouveauMateriel.idMateriel,

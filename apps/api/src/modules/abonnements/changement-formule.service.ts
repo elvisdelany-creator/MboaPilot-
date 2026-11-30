@@ -158,9 +158,8 @@ function changerFormuleSansTransaction(db: Db, params: ChangerFormuleParams): Ch
     statutFacture = "VALIDEE";
   }
 
-  if (statutFacture === "BROUILLON") {
-    enregistrerOperationEnAttente(db, { idFacture: facture.idFacture, numeroAbonnement: params.numeroAbonnement, type: "CHANGEMENT_FORMULE", avant: etatAvant, idHistoriqueAvant: reperHistorique });
-  }
+  // gardé aussi pour une vente payée : si son encaissement est annulé, l'opération pourra être défaite
+  enregistrerOperationEnAttente(db, { idFacture: facture.idFacture, numeroAbonnement: params.numeroAbonnement, type: "CHANGEMENT_FORMULE", avant: etatAvant, idHistoriqueAvant: reperHistorique });
 
   return {
     numeroAbonnement: params.numeroAbonnement,

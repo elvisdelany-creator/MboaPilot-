@@ -26,13 +26,13 @@ function creerFacture(montantTotal: number, statut: "BROUILLON" | "VALIDEE" = "V
 // 9.1, 11.5 : "Aucune opération destructrice (suppression de vente,
 // annulation de paiement) sans confirmation et sans traçabilité"
 describe("annulerPaiement (9.1, 11.5)", () => {
-  it("retire le paiement et journalise la suppression (11.5)", () => {
+  it("garde le paiement, l'annule par une ligne opposée et journalise l'annulation (11.5)", () => {
     const facture = creerFacture(5000);
     const paiement = db.insert(schema.paiement).values({ idFacture: facture.idFacture, mode: "CASH", montant: 5000, utilisateurId: userId }).returning().get();
 
     annulerPaiement(db, { idPaiement: paiement.idPaiement, userId });
 
-    expect(db.select().from(schema.paiement).where(eq(schema.paiement.idPaiement, paiement.idPaiement)).get()).toBeUndefined();
+    expect(db.select().from(schema.paiement).all()).toMatchObject([paiement, { montant: -5000, mode: "CASH", annulationDe: paiement.idPaiement }]);
 
     const audit = db.select().from(schema.journalAudit).where(eq(schema.journalAudit.tableCible, "paiement")).all();
     expect(audit).toHaveLength(1);

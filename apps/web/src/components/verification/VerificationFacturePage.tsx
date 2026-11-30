@@ -66,13 +66,17 @@ export function VerificationFacturePage() {
                 <AlertTriangle className="size-10 text-alert-j3-fg" aria-hidden="true" />
               )}
               <p className="font-heading text-lg font-semibold text-foreground">
-                {resultat.facture.statut === "VALIDEE" ? "Document authentique" : "Facture non encaissée"}
+                {resultat.facture.statut === "VALIDEE" ? "Document authentique" : resultat.facture.annulee ? "Facture annulée" : "Facture non encaissée"}
               </p>
               <p className="text-sm text-muted-foreground">
                 {resultat.facture.type === "AVOIR" ? "Avoir" : "Facture"} n° {resultat.facture.idFacture} — {resultat.entreprise.nom}
               </p>
               {resultat.facture.statut !== "VALIDEE" && (
-                <p className="text-sm font-medium text-card-foreground">Ce document n'atteste d'aucun paiement : aucun encaissement n'est enregistré pour cette facture.</p>
+                <p className="text-sm font-medium text-card-foreground">
+                  {resultat.facture.annulee
+                    ? "Ce document n'atteste d'aucun paiement : cette vente a été annulée."
+                    : "Ce document n'atteste d'aucun paiement : aucun encaissement n'est enregistré pour cette facture."}
+                </p>
               )}
             </div>
 
@@ -93,7 +97,7 @@ export function VerificationFacturePage() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Statut</span>
-                <span className="font-medium text-card-foreground">{resultat.facture.statut === "VALIDEE" ? "Validée" : "Non encaissée"}</span>
+                <span className="font-medium text-card-foreground">{resultat.facture.statut === "VALIDEE" ? "Validée" : resultat.facture.annulee ? "Annulée" : "Non encaissée"}</span>
               </div>
             </div>
 

@@ -28,6 +28,12 @@ let db: Db;
 let siteId: number;
 let userId: number;
 let idFormule: number;
+
+// simule une vente validée à un autre moment : la facture et son écriture de vente, que les rapports lisent
+function antidater(idFacture: number, quand: string) {
+  db.update(schema.facture).set({ dateCreation: quand }).where(eq(schema.facture.idFacture, idFacture)).run();
+  db.update(schema.ecritureVente).set({ dateEcriture: quand }).where(eq(schema.ecritureVente.idFacture, idFacture)).run();
+}
 let idFamilleCanal: number;
 
 beforeEach(() => {
@@ -124,8 +130,8 @@ describe("calculerEvolutionCA (9.3 : courbe d'évolution du CA)", () => {
     const r2 = recruterAbonne(db, { siteId, userId, aujourdHui: AUJOURDHUI, abonne: { nom: "Ada", prenom: "Eve", telephone: "690000001" }, idFormule, montantEncaisse: 10500 });
     // les deux factures sont réellement créées "maintenant" (datetime('now')) —
     // on les antidate manuellement pour simuler une vente il y a deux jours
-    db.update(schema.facture).set({ dateCreation: `${avantHier} 10:00:00` }).where(eq(schema.facture.idFacture, r1.idFacture)).run();
-    db.update(schema.facture).set({ dateCreation: `${avantHier} 11:00:00` }).where(eq(schema.facture.idFacture, r2.idFacture)).run();
+    antidater(r1.idFacture, `${avantHier} 10:00:00`);
+    antidater(r2.idFacture, `${avantHier} 11:00:00`);
 
     const evolution = calculerEvolutionCA(db, siteId, AUJOURDHUI, 3);
 
@@ -351,7 +357,7 @@ describe("tableau de bord : le jour est celui de Douala (UTC+1)", () => {
   // vente faite à 00h30 à Douala le 21 octobre = 23h30 UTC le 20 (facture et paiement)
   function vendreApresMinuitDouala() {
     const r = recruterAbonne(db, { siteId, userId, aujourdHui: "2026-10-21", abonne: { nom: "Nga", prenom: "Paul", telephone: "690000000" }, idFormule, montantEncaisse: 10500 });
-    db.update(schema.facture).set({ dateCreation: "2026-10-20 23:30:00" }).where(eq(schema.facture.idFacture, r.idFacture)).run();
+    antidater(r.idFacture, "2026-10-20 23:30:00");
     db.update(schema.paiement).set({ datePaiement: "2026-10-20 23:30:00" }).where(eq(schema.paiement.idFacture, r.idFacture)).run();
   }
 
@@ -390,7 +396,7 @@ describe("tableau de bord : le jour est celui de Douala (UTC+1)", () => {
 
   it("une vente à 22h30 UTC (23h30 à Douala) reste dans le même jour de Douala", () => {
     const r = recruterAbonne(db, { siteId, userId, aujourdHui: "2026-10-20", abonne: { nom: "Ada", prenom: "Eve", telephone: "690000001" }, idFormule, montantEncaisse: 10500 });
-    db.update(schema.facture).set({ dateCreation: "2026-10-20 22:30:00" }).where(eq(schema.facture.idFacture, r.idFacture)).run();
+    antidater(r.idFacture, "2026-10-20 22:30:00");
 
     expect(calculerIndicateursJour(db, siteId, "2026-10-20").chiffreAffairesJour).toBe(10500);
     expect(calculerIndicateursJour(db, siteId, "2026-10-21").chiffreAffairesJour).toBe(0);

@@ -429,7 +429,7 @@ export function DashboardPage({ onNaviguer, onReabonnerDepuisAlerte, onReabonner
             <div className="mb-8">
               <h2 className="font-heading text-lg font-semibold text-foreground">Ventes sans encaissement</h2>
               <p className="mb-3 text-sm text-muted-foreground">
-                Ces opérations n'ont rien encaissé (paiement Mobile Money abandonné) mais ont déjà servi le client : stock sorti, abonnement ouvert, prolongé ou modifié. Annulez-les pour tout remettre en ordre.
+                Ces opérations n'ont rien d'encaissé (paiement Mobile Money abandonné, ou encaissement annulé) mais ont déjà servi le client : stock sorti, abonnement ouvert, prolongé ou modifié. Encaissez-les depuis la fiche du client, ou annulez-les pour tout remettre en ordre.
               </p>
               <ul className="space-y-2">
                 {ventesEnAttente.map((v) => (

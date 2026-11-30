@@ -74,6 +74,7 @@ const formateurDateHeure = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short"
 const LIBELLE_STATUT_ABONNEMENT: Record<string, string> = { ACTIF: "Actif", EXPIRE: "Expiré", RESILIE: "Résilié" };
 const VARIANTE_STATUT_ABONNEMENT: Record<string, "default" | "secondary" | "outline"> = { ACTIF: "default", EXPIRE: "secondary", RESILIE: "outline" };
 const LIBELLE_MODE_PAIEMENT: Record<string, string> = { CASH: "Comptant", CHEQUE: "Chèque", VIREMENT: "Virement", MOBILE_MONEY: "Mobile Money" };
+const COMMISSION_SUSPENDUE = "Suspendue — recrutement impayé";
 const LIBELLE_STATUT_COMMISSION: Record<string, string> = { EN_COURS: "En cours (probatoire)", CONFIRMEE: "Confirmée", ANNULEE: "Annulée" };
 const VARIANTE_STATUT_COMMISSION: Record<string, "secondary" | "default" | "destructive"> = { EN_COURS: "secondary", CONFIRMEE: "default", ANNULEE: "destructive" };
 const LIBELLE_EVENEMENT_NOTIFICATION: Record<string, string> = { ALERTE_ECHEANCE: "Alerte d'échéance", SAV_PRET: "Appareil prêt (SAV)", ABONNEMENT_EXPIRE: "Relance d'un abonnement expiré" };
@@ -279,6 +280,9 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
           jetonVerification: recuServeur.jetonVerification,
           statutFacture: "VALIDEE",
           paiements: recuServeur.paiements,
+          avoirs: recuServeur.avoirs,
+          rembourse: recuServeur.rembourse,
+          soldeDu: recuServeur.soldeDu,
           // la facture réimprimée est toujours celle de la fiche affichée
           nomClient: fiche ? `${fiche.abonne.prenom} ${fiche.abonne.nom}` : undefined,
         },
@@ -602,6 +606,8 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                           const paiementsFacture = fiche.paiements.filter((p) => p.idFacture === f.idFacture);
                           const solde = soldeFacture(f);
                           const impayee = f.statut === "BROUILLON" && solde > 0;
+                          // encaissements annulés : ils restent visibles, avec leur annulation, sans action possible
+                          const annules = new Set(paiementsFacture.map((p) => p.annulationDe));
                           return (
                             <li key={f.idFacture}>
                               <Card className={cn("gap-1.5 p-3", impayee && "border-alert-j1-fg/30 bg-alert-j1-bg/25")}>
@@ -616,7 +622,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                                       <Badge variant="outline">Avoir</Badge>
                                     ) : (
                                       <Badge variant={f.statut === "VALIDEE" ? "default" : impayee ? "destructive" : "secondary"}>
-                                        {f.statut === "VALIDEE" ? "Validée" : impayee ? "Brouillon — en attente" : "Brouillon"}
+                                        {f.annuleeLe ? "Annulée" : f.statut === "VALIDEE" ? "Validée" : impayee ? "Brouillon — en attente" : "Brouillon"}
                                       </Badge>
                                     )}
                                   </span>
@@ -624,15 +630,21 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                                 {paiementsFacture.map((p) => (
                                   <div key={p.idPaiement} className="flex items-center justify-between gap-2 pl-3">
                                     <p className="text-xs text-muted-foreground">
-                                      {formateurDateHeure.format(lireDateServeur(p.datePaiement))} — {LIBELLE_MODE_PAIEMENT[p.mode]} — {formateurFcfa.format(p.montant)} FCFA
-                                      {p.statutRapprochement && (
+                                      {formateurDateHeure.format(lireDateServeur(p.datePaiement))} — {p.annulationDe !== null && "Annulation — "}
+                                      {LIBELLE_MODE_PAIEMENT[p.mode]} — {formateurFcfa.format(p.montant)} FCFA
+                                      {annules.has(p.idPaiement) && (
+                                        <Badge variant="secondary" className="ml-2 align-middle">
+                                          Annulé
+                                        </Badge>
+                                      )}
+                                      {p.statutRapprochement && !annules.has(p.idPaiement) && (
                                         <Badge variant={p.statutRapprochement === "RAPPROCHE" ? "outline" : "secondary"} className="ml-2 align-middle">
                                           {p.statutRapprochement === "RAPPROCHE" ? "Rapproché" : "En attente de rapprochement"}
                                         </Badge>
                                       )}
                                     </p>
                                     <span className="flex items-center gap-2">
-                                      {peutGererRapprochement && p.statutRapprochement === "EN_ATTENTE" && (
+                                      {peutGererRapprochement && p.statutRapprochement === "EN_ATTENTE" && !annules.has(p.idPaiement) && (
                                         <button
                                           type="button"
                                           className="no-print inline-flex h-8 cursor-pointer items-center px-2 text-xs text-muted-foreground underline-offset-2 hover:text-card-foreground hover:underline"
@@ -641,7 +653,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                                           Confirmer le rapprochement
                                         </button>
                                       )}
-                                      {peutEmettreAvoir && (
+                                      {peutEmettreAvoir && p.annulationDe === null && !annules.has(p.idPaiement) && (
                                         <button
                                           type="button"
                                           className="no-print inline-flex h-8 cursor-pointer items-center px-2 text-xs text-muted-foreground underline-offset-2 hover:text-destructive hover:underline"
@@ -775,7 +787,9 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                             </span>
                             <div className="flex shrink-0 items-center gap-2">
                               <span className="tabular-nums font-medium text-card-foreground">{formateurFcfa.format(c.montantCommission)} FCFA</span>
-                              <Badge variant={VARIANTE_STATUT_COMMISSION[c.statut]}>{LIBELLE_STATUT_COMMISSION[c.statut]}</Badge>
+                              <Badge variant={c.suspendue ? "destructive" : VARIANTE_STATUT_COMMISSION[c.statut]}>
+                                {c.suspendue ? COMMISSION_SUSPENDUE : LIBELLE_STATUT_COMMISSION[c.statut]}
+                              </Badge>
                             </div>
                           </Card>
                         </li>

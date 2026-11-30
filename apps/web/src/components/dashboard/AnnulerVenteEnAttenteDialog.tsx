@@ -15,35 +15,41 @@ interface Props {
 const formateurFcfa = new Intl.NumberFormat("fr-FR");
 
 // ce que l'annulation défait, selon la nature de la vente jamais encaissée
+// une vente déjà encaissée un jour reste dans les comptes, marquée annulée ; une vente jamais encaissée est effacée
+const situation = (v: VenteEnAttente) => (v.resteAuxComptes ? "Son encaissement a été annulé." : "Aucun encaissement n'a été enregistré.");
+const sortFacture = (v: VenteEnAttente) =>
+  v.resteAuxComptes ? "La facture restera dans les comptes, marquée annulée (une écriture en négatif à la date d'aujourd'hui)" : "La facture sera supprimée";
+
 export const LIBELLE_ANNULATION: Record<TypeVenteEnAttente, { bouton: string; titre: string; effet: (v: VenteEnAttente) => string; resultat: (v: VenteEnAttente) => string }> = {
   PRODUITS: {
     bouton: "Annuler la vente",
     titre: "Annuler cette vente",
-    effet: () => "Aucun encaissement n'a été enregistré sur cette vente. Elle sera supprimée et ses articles remis en stock.",
+    effet: (v) => `${situation(v)} ${sortFacture(v)}, et les articles remis en stock.`,
     resultat: (v) => `Vente annulée — facture n° ${v.idFacture}, stock restitué.`,
   },
   ABONNEMENT: {
     bouton: "Annuler le recrutement",
     titre: "Annuler ce recrutement",
-    effet: (v) => `Aucun encaissement n'a été enregistré. La facture et l'abonnement n° ${v.numeroAbonnement} seront supprimés, la commission en attente aussi, et le matériel du kit remis en stock. Le client est conservé.`,
+    effet: (v) =>
+      `${situation(v)} ${sortFacture(v)}. L'abonnement n° ${v.numeroAbonnement} sera supprimé, sa commission aussi, et le matériel du kit remis en stock. Le client est conservé.`,
     resultat: (v) => `Recrutement annulé — facture n° ${v.idFacture}, abonnement n° ${v.numeroAbonnement} supprimé.`,
   },
   REABONNEMENT: {
     bouton: "Annuler le réabonnement",
     titre: "Annuler ce réabonnement",
-    effet: (v) => `Aucun encaissement n'a été enregistré. La facture sera supprimée et l'abonnement n° ${v.numeroAbonnement} retrouvera sa date de fin et sa formule d'avant.`,
+    effet: (v) => `${situation(v)} ${sortFacture(v)}. L'abonnement n° ${v.numeroAbonnement} retrouvera sa date de fin et sa formule d'avant.`,
     resultat: (v) => `Réabonnement annulé — facture n° ${v.idFacture}, abonnement n° ${v.numeroAbonnement} rétabli.`,
   },
   CHANGEMENT_FORMULE: {
     bouton: "Annuler le changement",
     titre: "Annuler ce changement de formule",
-    effet: (v) => `Aucun encaissement n'a été enregistré. La facture sera supprimée et l'abonnement n° ${v.numeroAbonnement} retrouvera sa formule d'avant.`,
+    effet: (v) => `${situation(v)} ${sortFacture(v)}. L'abonnement n° ${v.numeroAbonnement} retrouvera sa formule d'avant.`,
     resultat: (v) => `Changement annulé — facture n° ${v.idFacture}, formule de l'abonnement n° ${v.numeroAbonnement} rétablie.`,
   },
   ECHANGE_MATERIEL: {
     bouton: "Annuler l'échange",
     titre: "Annuler cet échange de matériel",
-    effet: (v) => `Aucun encaissement n'a été enregistré. La facture sera supprimée, l'ancien matériel de l'abonnement n° ${v.numeroAbonnement} redeviendra actif et le matériel de remplacement retournera en stock.`,
+    effet: (v) => `${situation(v)} ${sortFacture(v)}. L'ancien matériel de l'abonnement n° ${v.numeroAbonnement} redeviendra actif et le matériel de remplacement retournera en stock.`,
     resultat: (v) => `Échange annulé — facture n° ${v.idFacture}, ancien matériel rétabli.`,
   },
 };

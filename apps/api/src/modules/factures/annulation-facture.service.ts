@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { enregistrerMouvement } from "../stock/stock.repository.js";
 import { restituerComposantsKit } from "../stock/stock.service.js";
-import { paiementMobileEnCours, transactionMobileReussie } from "./paiement.repository.js";
+import { paiementActif, paiementMobileEnCours, transactionMobileReussie } from "./paiement.repository.js";
+import { libelleLigneVente } from "./libelle-ligne.js";
 import { etatAbonnement, type DetailsOperationEnAttente, type TypeOperationAbonnement } from "../abonnements/operation-en-attente.repository.js";
 
 export interface AnnulerFactureEnAttenteParams {
@@ -26,6 +27,8 @@ export interface VenteEnAttente {
   numeroAbonnement: number | null;
   // pourquoi l'annulation est impossible pour l'instant (autre que le paiement en cours), sinon null
   blocage: string | null;
+  // la vente a déjà compté ou reçu un encaissement : annulée, sa facture restera dans les comptes (sinon elle est effacée)
+  resteAuxComptes: boolean;
   lignes: { libelle: string; quantite: number }[];
   // une transaction Mobile Money est encore ouverte : la vente peut aboutir, elle ne s'annule pas
   paiementEnCours: boolean;
@@ -37,6 +40,7 @@ type Nature = { type: "PRODUITS" } | { type: "ABONNEMENT"; numeroAbonnement: num
 const MESSAGE_VENTE_DEBITEE =
   "Un paiement Mobile Money a abouti sur cette vente : le client a été débité. Elle ne s'annule pas ; enregistrez l'encaissement, puis remboursez le client par un avoir";
 const MESSAGE_ABONNEMENT_EVOLUE = "L'abonnement a évolué depuis cette opération : annulez d'abord l'opération plus récente";
+const MESSAGE_NON_ANNULABLE = "Cette vente ne peut pas être annulée ici : encaissez-la depuis la fiche du client, puis corrigez-la au besoin par un avoir";
 
 // 6.4 : une facture BROUILLON « reste modifiable sans restriction » ; 9.1, 11.5 : aucune suppression de vente sans confirmation
 // ni traçabilité. Une vente dont le paiement Mobile Money n'a jamais abouti laissait sa facture BROUILLON, son stock sorti et,
@@ -45,15 +49,23 @@ const MESSAGE_ABONNEMENT_EVOLUE = "L'abonnement a évolué depuis cette opérati
 //  - un recrutement sans aucun encaissement, dont l'abonnement n'a connu aucune autre opération.
 //  - un réabonnement, un changement de formule ou un échange de matériel jamais payé : la modification de l'abonnement est
 //    défaite (operation_abonnement_en_attente), à condition qu'il n'ait pas évolué depuis.
-// Une facture VALIDEE se corrige par un avoir.
+// Une facture VALIDEE se corrige par un avoir. Une vente validée un jour puis redevenue impayée (encaissement annulé) s'annule de la même
+// façon, mais sa facture reste, marquée annulée : les comptes des jours passés ne changent pas.
+const encaissee = (db: Db, idFacture: number) => db.select().from(schema.paiement).where(and(eq(schema.paiement.idFacture, idFacture), paiementActif(db))).get() !== undefined;
+const dossierSavDe = (db: Db, idFacture: number) => db.select().from(schema.savDossier).where(eq(schema.savDossier.idFacture, idFacture)).get();
+// une vente qui a déjà compté (écritures) ou reçu un encaissement, même annulé, reste dans les comptes
+const aUnPasse = (db: Db, idFacture: number) =>
+  db.select().from(schema.ecritureVente).where(eq(schema.ecritureVente.idFacture, idFacture)).get() !== undefined ||
+  db.select().from(schema.paiement).where(eq(schema.paiement.idFacture, idFacture)).get() !== undefined;
+
 function lignesDeFacture(db: Db, idFacture: number) {
   return db.select().from(schema.ligneVente).where(eq(schema.ligneVente.idFacture, idFacture)).all();
 }
 
 function natureDeLaVente(db: Db, facture: Facture): Nature | null {
-  if (facture.type !== "VENTE" || facture.statut !== "BROUILLON") return null;
-  if (db.select().from(schema.paiement).where(eq(schema.paiement.idFacture, facture.idFacture)).get()) return null;
-  if (db.select().from(schema.savDossier).where(eq(schema.savDossier.idFacture, facture.idFacture)).get()) return null;
+  if (facture.type !== "VENTE" || facture.statut !== "BROUILLON" || facture.annuleeLe) return null;
+  if (encaissee(db, facture.idFacture)) return null;
+  if (dossierSavDe(db, facture.idFacture)) return null;
 
   const operation = db.select().from(schema.operationAbonnementEnAttente).where(eq(schema.operationAbonnementEnAttente.idFacture, facture.idFacture)).get();
   if (operation) return { type: operation.type, numeroAbonnement: operation.numeroAbonnement };
@@ -71,14 +83,17 @@ function natureDeLaVente(db: Db, facture: Facture): Nature | null {
   const numeroAbonnement = [...numeros][0];
   if (!db.select().from(schema.abonnement).where(eq(schema.abonnement.numeroAbonnement, numeroAbonnement)).get()) return null;
 
+  // une opération déjà annulée ne compte plus
   const autresLignes = db
     .select()
     .from(schema.ligneVente)
-    .where(and(eq(schema.ligneVente.numeroAbonnement, numeroAbonnement), ne(schema.ligneVente.idFacture, facture.idFacture)))
+    .innerJoin(schema.facture, eq(schema.ligneVente.idFacture, schema.facture.idFacture))
+    .where(and(eq(schema.ligneVente.numeroAbonnement, numeroAbonnement), ne(schema.ligneVente.idFacture, facture.idFacture), isNull(schema.facture.annuleeLe)))
     .get();
   if (autresLignes) return null;
   if (db.select().from(schema.historiqueAbonnement).where(eq(schema.historiqueAbonnement.numeroAbonnement, numeroAbonnement)).get()) return null;
-  if (db.select().from(schema.suiviCommissionCanalplus).where(eq(schema.suiviCommissionCanalplus.numeroAbonnement, numeroAbonnement)).get()) return null;
+  // une commission suspendue (recrutement redevenu impayé) disparaît avec la vente ; une commission active interdit l'annulation
+  if (db.select().from(schema.suiviCommissionCanalplus).where(and(eq(schema.suiviCommissionCanalplus.numeroAbonnement, numeroAbonnement), eq(schema.suiviCommissionCanalplus.suspendue, 0))).get()) return null;
   return { type: "ABONNEMENT", numeroAbonnement };
 }
 
@@ -88,6 +103,7 @@ export function annulerFactureEnAttente(db: Db, params: AnnulerFactureEnAttenteP
     const facture = db.select().from(schema.facture).where(eq(schema.facture.idFacture, params.idFacture)).get();
     if (!facture) throw new Error(`Facture ${params.idFacture} introuvable`);
     if (facture.type === "AVOIR") throw new Error("Un avoir ne s'annule pas : il corrige déjà une facture");
+    if (facture.annuleeLe) throw new Error("Cette vente est déjà annulée");
     if (facture.statut === "VALIDEE") {
       throw new Error("Cette facture est déjà encaissée : elle se corrige par un avoir, pas par une annulation");
     }
@@ -115,6 +131,8 @@ export function annulerFactureEnAttente(db: Db, params: AnnulerFactureEnAttenteP
         : undefined;
     const materiels = abonnement ? db.select().from(schema.materielAbonne).where(eq(schema.materielAbonne.numeroAbonnement, abonnement.numeroAbonnement)).all() : [];
     const commissionEnAttente = db.select().from(schema.commissionCanalplusEnAttente).where(eq(schema.commissionCanalplusEnAttente.idFacture, facture.idFacture)).get();
+    const commissionsSuspendues = abonnement ? db.select().from(schema.suiviCommissionCanalplus).where(eq(schema.suiviCommissionCanalplus.numeroAbonnement, abonnement.numeroAbonnement)).all() : [];
+    const conservee = aUnPasse(db, facture.idFacture);
     const details = operation ? (JSON.parse(operation.details) as DetailsOperationEnAttente) : undefined;
 
     db.insert(schema.journalAudit)
@@ -123,7 +141,7 @@ export function annulerFactureEnAttente(db: Db, params: AnnulerFactureEnAttenteP
         action: "SUPPRESSION",
         tableCible: "facture",
         idCible: String(facture.idFacture),
-        valeurAvant: JSON.stringify({ ...facture, lignes, transactionsMobileMoney: transactions, abonnement, materiels, commissionEnAttente, operation: operation && { type: operation.type, numeroAbonnement: operation.numeroAbonnement, ...details } }),
+        valeurAvant: JSON.stringify({ ...facture, lignes, transactionsMobileMoney: transactions, abonnement, materiels, commissionEnAttente, commissionsSuspendues, operation: operation && { type: operation.type, numeroAbonnement: operation.numeroAbonnement, ...details } }),
       })
       .run();
 
@@ -143,9 +161,16 @@ export function annulerFactureEnAttente(db: Db, params: AnnulerFactureEnAttenteP
     db.delete(schema.operationAbonnementEnAttente).where(eq(schema.operationAbonnementEnAttente.idFacture, facture.idFacture)).run();
     db.delete(schema.commissionCanalplusEnAttente).where(eq(schema.commissionCanalplusEnAttente.idFacture, facture.idFacture)).run();
     db.delete(schema.transactionMobileMoney).where(eq(schema.transactionMobileMoney.idFacture, facture.idFacture)).run();
-    db.delete(schema.ligneVente).where(eq(schema.ligneVente.idFacture, facture.idFacture)).run();
-    db.delete(schema.facture).where(eq(schema.facture.idFacture, facture.idFacture)).run();
+    if (conservee) {
+      db.update(schema.facture).set({ annuleeLe: sql`(datetime('now'))` }).where(eq(schema.facture.idFacture, facture.idFacture)).run();
+    } else {
+      db.delete(schema.ligneVente).where(eq(schema.ligneVente.idFacture, facture.idFacture)).run();
+      db.delete(schema.facture).where(eq(schema.facture.idFacture, facture.idFacture)).run();
+    }
     if (abonnement) {
+      // les lignes des ventes conservées gardent leur formule vendue, plus le lien vers l'abonnement effacé
+      db.update(schema.ligneVente).set({ numeroAbonnement: null }).where(eq(schema.ligneVente.numeroAbonnement, abonnement.numeroAbonnement)).run();
+      db.delete(schema.suiviCommissionCanalplus).where(eq(schema.suiviCommissionCanalplus.numeroAbonnement, abonnement.numeroAbonnement)).run();
       db.delete(schema.materielAbonne).where(eq(schema.materielAbonne.numeroAbonnement, abonnement.numeroAbonnement)).run();
       db.delete(schema.alerteEcheance).where(eq(schema.alerteEcheance.numeroAbonnement, abonnement.numeroAbonnement)).run();
       db.delete(schema.abonnement).where(eq(schema.abonnement.numeroAbonnement, abonnement.numeroAbonnement)).run();
@@ -192,25 +217,34 @@ function libelleLigne(db: Db, ligne: typeof schema.ligneVente.$inferSelect): str
   if (ligne.idProduit !== null) return db.select().from(schema.produit).where(eq(schema.produit.idProduit, ligne.idProduit)).get()?.libelle ?? "Article supprimé";
   if (ligne.idKit !== null) return db.select().from(schema.kit).where(eq(schema.kit.idKit, ligne.idKit)).get()?.libelle ?? "Kit supprimé";
   if (ligne.idOption !== null) return db.select().from(schema.optionComplement).where(eq(schema.optionComplement.idOption, ligne.idOption)).get()?.libelle ?? "Option supprimée";
-  const abonnement = ligne.numeroAbonnement !== null ? db.select().from(schema.abonnement).where(eq(schema.abonnement.numeroAbonnement, ligne.numeroAbonnement)).get() : undefined;
-  const formule = abonnement ? db.select().from(schema.formule).where(eq(schema.formule.idFormule, abonnement.idFormule)).get() : undefined;
+  const formule = ligne.idFormule !== null ? db.select().from(schema.formule).where(eq(schema.formule.idFormule, ligne.idFormule)).get() : undefined;
   const famille = formule ? db.select().from(schema.familleAbonnement).where(eq(schema.familleAbonnement.idFamille, formule.idFamille)).get() : undefined;
-  return formule ? `${famille ? `${famille.libelle} ` : ""}${formule.libelle}` : "Abonnement";
+  return formule ? `${famille ? `${famille.libelle} ` : ""}${formule.libelle}` : libelleLigneVente({ produit: null, kit: null, option: null, formule: null });
 }
 
-// Les ventes jamais encaissées d'un site : sans client elles n'apparaissent dans aucune fiche, leur stock reste sorti et un
+function natureNonAnnulable(db: Db, facture: Facture, lignes: (typeof schema.ligneVente.$inferSelect)[]): { type: "ABONNEMENT"; numeroAbonnement: number } | null {
+  if (facture.annuleeLe || encaissee(db, facture.idFacture) || dossierSavDe(db, facture.idFacture)) return null;
+  const numeroAbonnement = lignes.find((l) => l.numeroAbonnement !== null)?.numeroAbonnement;
+  return numeroAbonnement == null ? null : { type: "ABONNEMENT", numeroAbonnement };
+}
+
+// Les ventes impayées d'un site : sans client elles n'apparaissent dans aucune fiche, leur stock reste sorti et un
 // recrutement garde un abonnement ACTIF non payé.
 export function listerVentesEnAttente(db: Db, siteId: number): VenteEnAttente[] {
   const brouillons = db
     .select()
     .from(schema.facture)
-    .where(and(eq(schema.facture.siteId, siteId), eq(schema.facture.statut, "BROUILLON"), eq(schema.facture.type, "VENTE")))
+    .where(and(eq(schema.facture.siteId, siteId), eq(schema.facture.statut, "BROUILLON"), eq(schema.facture.type, "VENTE"), isNull(schema.facture.annuleeLe)))
     .orderBy(desc(schema.facture.idFacture))
     .all();
 
   const ventes: VenteEnAttente[] = [];
   for (const facture of brouillons) {
-    const nature = natureDeLaVente(db, facture);
+    // sans client ni fiche, une vente impayée n'apparaît nulle part ailleurs : même celles qui ne s'annulent pas ici sont signalées. Une
+    // réparation en attente de retrait se suit, elle, dans le SAV.
+    const lignes = lignesDeFacture(db, facture.idFacture);
+    const annulable = natureDeLaVente(db, facture);
+    const nature = annulable ?? natureNonAnnulable(db, facture, lignes);
     if (!nature) continue;
     const abonne = facture.idAbonne ? db.select().from(schema.abonne).where(eq(schema.abonne.idAbonne, facture.idAbonne)).get() : undefined;
     ventes.push({
@@ -221,11 +255,13 @@ export function listerVentesEnAttente(db: Db, siteId: number): VenteEnAttente[] 
       type: nature.type,
       numeroAbonnement: nature.type === "PRODUITS" ? null : nature.numeroAbonnement,
       blocage: (() => {
+        if (!annulable) return MESSAGE_NON_ANNULABLE;
         if (transactionMobileReussie(db, facture.idFacture)) return MESSAGE_VENTE_DEBITEE;
         const operation = operationEnAttente(db, facture.idFacture);
         return operation ? blocageOperation(db, operation) : null;
       })(),
-      lignes: lignesDeFacture(db, facture.idFacture).map((ligne) => ({ libelle: libelleLigne(db, ligne), quantite: ligne.quantite })),
+      resteAuxComptes: aUnPasse(db, facture.idFacture),
+      lignes: lignes.map((ligne) => ({ libelle: libelleLigne(db, ligne), quantite: ligne.quantite })),
       paiementEnCours: paiementMobileEnCours(db, facture.idFacture),
     });
   }

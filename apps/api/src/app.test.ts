@@ -2249,7 +2249,11 @@ describe("Annulation d'un paiement mal saisi (9.1, 11.5)", () => {
 
     expect(annulation.statusCode).toBe(200);
     expect(annulation.json()).toMatchObject({ statutFacture: "BROUILLON", totalPaye: 0 });
-    expect(db.select().from(schema.paiement).where(eq(schema.paiement.idPaiement, paiement.idPaiement)).get()).toBeUndefined();
+    // l'encaissement reste, annulé par une ligne opposée
+    expect(db.select().from(schema.paiement).where(eq(schema.paiement.idFacture, facture.idFacture)).all()).toMatchObject([
+      { idPaiement: paiement.idPaiement, montant: 5000 },
+      { montant: -5000, annulationDe: paiement.idPaiement },
+    ]);
     const audit = db.select().from(schema.journalAudit).where(eq(schema.journalAudit.tableCible, "paiement")).all();
     expect(audit).toHaveLength(1);
     expect(audit[0].action).toBe("SUPPRESSION");

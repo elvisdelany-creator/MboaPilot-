@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
-import { creerPaiement } from "./paiement.repository.js";
+import { creerPaiement, MESSAGE_VENTE_ANNULEE } from "./paiement.repository.js";
+import { validerFacture } from "./validation-facture.js";
 import { verifierEntier, verifierModeEtReferencesPaiement } from "../../lib/validation.js";
 
 export interface EncaisserSoldeParams {
@@ -33,6 +34,7 @@ export function encaisserSoldeFacture(db: Db, params: EncaisserSoldeParams): Enc
   const facture = db.select().from(schema.facture).where(eq(schema.facture.idFacture, params.idFacture)).get();
   if (!facture) throw new Error(`Facture ${params.idFacture} introuvable`);
   if (facture.type === "AVOIR") throw new Error("Un avoir ne peut pas faire l'objet d'un encaissement complémentaire");
+  if (facture.annuleeLe) throw new Error(MESSAGE_VENTE_ANNULEE);
   verifierEntier(params.montant, "Le montant encaissé", { min: 1, requis: true, nullable: false, message: "Le montant encaissé doit être positif" });
   verifierModeEtReferencesPaiement(params);
 
@@ -54,21 +56,22 @@ export function encaisserSoldeFacture(db: Db, params: EncaisserSoldeParams): Enc
   const solde = facture.montantTotal + totalAvoirs - totalPaye;
   if (solde <= 0) throw new Error("Cette facture est déjà intégralement encaissée");
 
-  creerPaiement(db, {
-    idFacture: params.idFacture,
-    mode: params.modePaiement ?? "CASH",
-    montant: params.montant,
-    utilisateurId: params.userId,
-    banque: params.banque,
-    numeroCheque: params.numeroCheque,
-    titulaireCheque: params.titulaireCheque,
-    dateCheque: params.dateCheque,
-    referenceVirement: params.referenceVirement,
-  });
+  // atomique : l'encaissement, la validation de la facture et sa commission s'écrivent ensemble
+  db.transaction(() => {
+    creerPaiement(db, {
+      idFacture: params.idFacture,
+      mode: params.modePaiement ?? "CASH",
+      montant: params.montant,
+      utilisateurId: params.userId,
+      banque: params.banque,
+      numeroCheque: params.numeroCheque,
+      titulaireCheque: params.titulaireCheque,
+      dateCheque: params.dateCheque,
+      referenceVirement: params.referenceVirement,
+    });
 
-  if (facture.statut === "BROUILLON") {
-    db.update(schema.facture).set({ statut: "VALIDEE" }).where(eq(schema.facture.idFacture, params.idFacture)).run();
-  }
+    if (facture.statut === "BROUILLON") validerFacture(db, params.idFacture);
+  });
 
   return {
     idFacture: params.idFacture,

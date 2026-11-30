@@ -113,7 +113,9 @@ export function FicheApporteurPanel({ fiche, onEnregistrerReglement }: Props) {
               </span>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="tabular-nums font-medium text-card-foreground">{formateurFcfa.format(c.montantCommission)} FCFA</span>
-                <Badge variant={VARIANTE_STATUT_COMMISSION[c.statut]}>{LIBELLES_STATUT_COMMISSION[c.statut]}</Badge>
+                <Badge variant={c.suspendue ? "destructive" : VARIANTE_STATUT_COMMISSION[c.statut]}>
+                  {c.suspendue ? "Suspendue — recrutement impayé" : LIBELLES_STATUT_COMMISSION[c.statut]}
+                </Badge>
               </div>
             </li>
           ))}

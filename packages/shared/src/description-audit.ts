@@ -69,6 +69,7 @@ const LIBELLES_VALEURS: Record<string, Record<string, string>> = {
     // facture : une vente sans encaissement reste « en attente » (comme à l'écran du tableau de bord)
     BROUILLON: "En attente de paiement",
     VALIDEE: "Validée",
+    ANNULEE: "Annulée",
   },
 };
 
@@ -111,6 +112,8 @@ const CHAMPS: Record<string, string> = {
   dateCheque: "Date du chèque",
   referenceVirement: "Référence de virement",
   datePaiement: "Payé le",
+  annulationDe: "Annule le paiement n°",
+  annuleeLe: "Vente annulée le",
   statutRapprochement: "Rapprochement bancaire",
   montant: "Montant",
   mode: "Mode",

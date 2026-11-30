@@ -35,6 +35,10 @@ export interface RecuVente {
   statutFacture: "BROUILLON" | "VALIDEE";
   // réimpression : chaque paiement de la facture (acompte puis solde) ; absent à la caisse, où le reçu n'a qu'un paiement
   paiements?: { mode: "CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY"; montant: number; dateHeure: string }[];
+  // réimpression : ce qui a changé depuis la vente, calculé par le serveur
+  avoirs?: { idFacture: number; dateHeure: string; montant: number }[];
+  rembourse?: number;
+  soldeDu?: number;
 }
 
 interface Props {
@@ -67,7 +71,12 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
   const [format, changerFormat] = useFormatImpression();
   // un duplicata ne connaît pas la monnaie rendue (le paiement enregistré ne la dit pas) : il ne l'invente pas
   const monnaieRendue = !duplicata && recu.modePaiement === "CASH" ? Math.max(0, recu.montantEncaisse - recu.total) : 0;
-  const soldeDu = Math.max(0, recu.total - recu.montantEncaisse);
+  // un duplicata tient compte des avoirs et des remboursements intervenus depuis la vente : le serveur dit ce qui reste dû
+  const soldeDu = recu.soldeDu ?? Math.max(0, recu.total - recu.montantEncaisse);
+  const ajustements = [
+    ...(recu.avoirs ?? []).map((a) => ({ libelle: `Avoir n° ${a.idFacture} — ${formateurDateCourte.format(lireDateServeur(a.dateHeure))}`, montant: a.montant })),
+    ...(recu.rembourse ? [{ libelle: "Remboursé", montant: recu.rembourse }] : []),
+  ];
 
   // 3.2.3, 6.1, 8.8 : "porte le total, la TVA/taxes le cas échéant" — montant
   // figé sur la facture à sa création, jamais recalculé ici avec le taux
@@ -119,13 +128,14 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
     total: recu.total,
     devise,
     reglements:
-      recu.paiements && recu.paiements.length > 0
+      recu.paiements
         ? recu.paiements.map((p) => ({
             libelle: `${LIBELLE_MODE_PAIEMENT[p.mode]}${recu.paiements!.length > 1 ? ` — ${formateurDateCourte.format(lireDateServeur(p.dateHeure))}` : ""}`,
             montant: p.montant,
           }))
         : [{ libelle: LIBELLE_MODE_PAIEMENT[recu.modePaiement], montant: recu.montantEncaisse }],
     soldes: [
+      ...ajustements,
       ...(monnaieRendue > 0 ? [{ libelle: "Monnaie rendue", montant: monnaieRendue }] : []),
       ...(soldeDu > 0 ? [{ libelle: "Solde restant dû", montant: soldeDu, gras: true }] : []),
     ],
@@ -198,7 +208,7 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
           <span>TOTAL{taxeApplicable ? " TTC" : ""}</span>
           <span className="tabular-nums">{formateurFcfa.format(recu.total)} {infosEntreprise?.entreprise.devise ?? "FCFA"}</span>
         </div>
-        {recu.paiements && recu.paiements.length > 0 ? (
+        {recu.paiements ? (
           recu.paiements.map((p, i) => (
             <div key={i} className="flex items-center justify-between text-xs">
               <span>
@@ -214,6 +224,12 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
             <span className="tabular-nums">{formateurFcfa.format(recu.montantEncaisse)}</span>
           </div>
         )}
+        {ajustements.map((a) => (
+          <div key={a.libelle} className="flex items-center justify-between gap-2 text-xs">
+            <span>{a.libelle}</span>
+            <span className="tabular-nums">{formateurFcfa.format(a.montant)}</span>
+          </div>
+        ))}
         {monnaieRendue > 0 && (
           <div className="flex items-center justify-between text-xs">
             <span>Monnaie rendue</span>

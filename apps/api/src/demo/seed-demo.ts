@@ -144,6 +144,7 @@ export function peuplerDemo(db: Db): ResultatPeuplementDemo {
         const quand = heureDuJour(decalerJour(aujourdHui, -joursAvant));
         db.update(schema.facture).set({ dateCreation: quand }).where(eq(schema.facture.idFacture, vente.idFacture)).run();
         db.update(schema.paiement).set({ datePaiement: quand }).where(eq(schema.paiement.idFacture, vente.idFacture)).run();
+        db.update(schema.ecritureVente).set({ dateEcriture: quand }).where(eq(schema.ecritureVente.idFacture, vente.idFacture)).run();
       }
     }
   }

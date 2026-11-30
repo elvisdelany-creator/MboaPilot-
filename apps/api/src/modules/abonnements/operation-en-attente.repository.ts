@@ -47,7 +47,7 @@ export interface EnregistrerOperationEnAttenteParams {
   materiel?: MaterielOperation;
 }
 
-// À appeler une fois l'opération faite, seulement si sa facture reste BROUILLON : de quoi la défaire si le paiement n'aboutit jamais.
+// À appeler une fois l'opération faite : de quoi la défaire si le paiement n'aboutit jamais, ou si son encaissement est annulé.
 export function enregistrerOperationEnAttente(db: Db, params: EnregistrerOperationEnAttenteParams): void {
   const idsHistorique = db
     .select({ id: schema.historiqueAbonnement.idHisto })

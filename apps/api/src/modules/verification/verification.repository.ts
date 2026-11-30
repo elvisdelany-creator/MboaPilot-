@@ -9,6 +9,7 @@ export interface VerificationFacture {
     type: "VENTE" | "AVOIR";
     statut: "BROUILLON" | "VALIDEE";
     montantTotal: number;
+    annulee: boolean;
   };
   entreprise: { nom: string; devise: string };
   site: { nom: string };
@@ -40,6 +41,7 @@ export function trouverVerificationFacture(db: Db, idFacture: number, jeton: str
       type: facture.type,
       statut: facture.statut,
       montantTotal: facture.montantTotal,
+      annulee: facture.annuleeLe !== null,
     },
     entreprise: { nom: entreprise.nom, devise: entreprise.devise },
     site: { nom: site.nom },

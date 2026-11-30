@@ -4,6 +4,7 @@ export interface FactureSolde {
   type: "VENTE" | "AVOIR";
   montantTotal: number; // négatif pour un avoir
   factureOrigineId: number | null;
+  annuleeLe?: string | null; // vente annulée : plus rien à encaisser
 }
 
 export interface PaiementSolde {
@@ -15,6 +16,7 @@ export interface PaiementSolde {
 // apparaître comme impayé un montant que l'avoir a précisément pour but d'annuler. Négatif quand la
 // facture, déjà payée, est créditée : c'est alors un remboursement dû au client.
 export function soldeFacture(facture: FactureSolde, factures: FactureSolde[], paiements: PaiementSolde[]): number {
+  if (facture.annuleeLe) return 0;
   const totalPaye = paiements.filter((p) => p.idFacture === facture.idFacture).reduce((total, p) => total + p.montant, 0);
   const totalAvoirs = factures.filter((autre) => autre.factureOrigineId === facture.idFacture).reduce((total, avoir) => total + avoir.montantTotal, 0);
   return facture.montantTotal + totalAvoirs - totalPaye;

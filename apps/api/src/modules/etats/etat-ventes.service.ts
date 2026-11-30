@@ -1,18 +1,20 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { decalerJour, joursAvantEcheance, lignesContactBoutique, type EtatImprimable, type SectionEtat } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { trouverInfosEntrepriseParSite } from "../entreprise/entreprise.repository.js";
 import {
-  facturesDeLaPeriode,
+  LIBELLE_TYPE_JOURNAL,
   listerJournalVentes,
   paiementsDeLaPeriode,
+  plage,
   verifierPeriodeExport,
   type LigneJournalVentes,
   type PeriodeExport,
 } from "../export-comptable/export-comptable.service.js";
 import { LIBELLE_AUTRE, LIBELLE_PRODUITS_SERVICES, LIBELLE_SAV } from "../tableau-bord/tableau-bord.service.js";
+import { nombreEcritures } from "../factures/ecritures-vente.js";
 import { cederLaMain } from "../../lib/ceder-la-main.js";
 
 // État des ventes (premier des états de gestion) : une période, des sections, des totaux. Toute la logique de calcul est celle de l'application :
@@ -49,7 +51,7 @@ function sectionParJour(journal: LigneJournalVentes[]): SectionEtat {
   for (const l of journal) {
     const jour = parJour.get(l.date) ?? { ventes: 0, avoirs: 0, ttc: 0, tva: 0, ht: 0 };
     if (l.type === "AVOIR") jour.avoirs += 1;
-    else jour.ventes += 1;
+    else jour.ventes += l.type === "ANNULATION" ? -1 : 1; // le nombre de ventes est net des annulations du jour
     jour.ttc += l.totalTtc;
     jour.tva += l.taxe;
     jour.ht += l.totalHt;
@@ -76,30 +78,36 @@ const somme2 = (jours: [string, { ventes: number; avoirs: number }][], champ: "v
 
 // Chiffre d'affaires par famille : même résolution que le tableau de bord (formule/kit/option → famille d'abonnement ; sinon Produits & Services, SAV).
 // Les lignes d'avoir sont en négatif : la somme des familles est bien le total TTC net.
-// Une seule requête groupée, qui applique les règles du résolveur du tableau de bord dans l'ordre : facture d'un dossier SAV, famille de l'abonnement de
-// la ligne, famille de son kit, article SAV ou autre article, sinon « Autre ». Retrouver la famille de chaque article et de chaque abonnement par des
+// Une seule requête groupée, qui applique les règles du résolveur du tableau de bord dans l'ordre : facture d'un dossier SAV, famille de la formule
+// vendue, famille de son kit, article SAV ou autre article, sinon « Autre ». Une ligne d'avoir prend la famille de la ligne qu'elle corrige. Retrouver la famille de chaque article et de chaque abonnement par des
 // requêtes une à une, refaites à chaque tranche, prenait plus de la moitié des 23 secondes d'un état sur un an de ventes à 100 000 factures.
 export function repartitionFamilles(db: Db, siteId: number, periode: PeriodeExport): Map<string, number> {
   const familleAbonnement = alias(schema.familleAbonnement, "famille_de_l_abonnement");
   const familleKit = alias(schema.familleAbonnement, "famille_du_kit");
+  const origine = alias(schema.ligneVente, "ligne_corrigee");
+  const { debut, fin } = plage(periode);
   const libelle = sql<string>`coalesce(
-    case when exists (select 1 from ${schema.savDossier} where ${schema.savDossier.idFacture} = ${schema.ligneVente.idFacture}) then ${LIBELLE_SAV} end,
+    case when exists (select 1 from ${schema.savDossier} where ${schema.savDossier.idFacture} = coalesce(${origine.idFacture}, ${schema.ligneVente.idFacture})) then ${LIBELLE_SAV} end,
     ${familleAbonnement.libelle},
     ${familleKit.libelle},
     case when ${schema.ligneVente.idProduit} is not null then (case when ${schema.produit.type} = 'SAV' then ${LIBELLE_SAV} else ${LIBELLE_PRODUITS_SERVICES} end) end,
     ${LIBELLE_AUTRE}
   )`;
   const lignes = db
-    .select({ libelle, montant: sql<number>`sum(${schema.ligneVente.prixApplique})` })
-    .from(schema.ligneVente)
-    .innerJoin(schema.facture, eq(schema.ligneVente.idFacture, schema.facture.idFacture))
+    // une somme n'a pas besoin du net par jour : toutes les écritures de la période, chacune avec son sens
+    .select({ libelle, montant: sql<number>`sum(${schema.ecritureVente.sens} * ${schema.ligneVente.prixApplique})` })
+    .from(schema.ecritureVente)
+    .innerJoin(schema.facture, eq(schema.ecritureVente.idFacture, schema.facture.idFacture))
+    .innerJoin(schema.ligneVente, eq(schema.ligneVente.idFacture, schema.facture.idFacture))
+    .leftJoin(origine, eq(schema.ligneVente.ligneOrigineId, origine.idLigne))
     .leftJoin(schema.abonnement, eq(schema.ligneVente.numeroAbonnement, schema.abonnement.numeroAbonnement))
-    .leftJoin(schema.formule, eq(schema.abonnement.idFormule, schema.formule.idFormule))
+    .leftJoin(schema.formule, eq(sql`coalesce(${schema.ligneVente.idFormule}, ${schema.abonnement.idFormule})`, schema.formule.idFormule))
     .leftJoin(familleAbonnement, eq(schema.formule.idFamille, familleAbonnement.idFamille))
     .leftJoin(schema.kit, eq(schema.ligneVente.idKit, schema.kit.idKit))
     .leftJoin(familleKit, eq(schema.kit.idFamille, familleKit.idFamille))
     .leftJoin(schema.produit, eq(schema.ligneVente.idProduit, schema.produit.idProduit))
-    .where(facturesDeLaPeriode(db, siteId, periode))
+    // « + » devant le site : la base part des écritures de la période (index de date), pas de toutes les factures de la boutique
+    .where(and(sql`+${schema.facture.siteId} = ${siteId}`, gte(schema.ecritureVente.dateEcriture, debut), lt(schema.ecritureVente.dateEcriture, fin)))
     .groupBy(libelle)
     .all();
   return new Map(lignes.map((l) => [l.libelle, l.montant]));
@@ -158,14 +166,14 @@ function sectionDetail(journal: LigneJournalVentes[], limite: number): SectionEt
     colonnes: [
       { cle: "date", libelle: "Date", type: "date", alignement: "gauche" },
       { cle: "numero", libelle: "N°", type: "entier", alignement: "droite" },
-      { cle: "type", libelle: "Type", type: "texte", alignement: "gauche", poids: 0.6 },
+      { cle: "type", libelle: "Type", type: "texte", alignement: "gauche", poids: 1.05 }, // « Annulation » tient sur une ligne
       { cle: "client", libelle: "Client", type: "texte", alignement: "gauche", poids: 1.3 },
       { cle: "detail", libelle: "Détail", type: "texte", alignement: "gauche", poids: 2 },
       { cle: "ttc", libelle: "Total TTC", type: "fcfa", alignement: "droite" },
       { cle: "encaisse", libelle: "Encaissé à ce jour", type: "fcfa", alignement: "droite" },
       { cle: "reste", libelle: "Reste à payer", type: "fcfa", alignement: "droite" },
     ],
-    lignes: journal.slice(0, limite).map((l) => [l.date, l.idFacture, l.type === "AVOIR" ? "Avoir" : "Vente", l.client, l.detail, l.totalTtc, l.encaisse, l.resteAPayer]),
+    lignes: journal.slice(0, limite).map((l) => [l.date, l.idFacture, LIBELLE_TYPE_JOURNAL[l.type], l.client, l.detail, l.totalTtc, l.encaisse, l.resteAPayer]),
     // le total d'un détail coupé tromperait : les totaux de la période (section dédiée) restent ceux de toutes les factures
     ...(tronque ? {} : { totaux: ["Total", "", "", "", "", somme(journal, "totalTtc"), somme(journal, "encaisse"), somme(journal, "resteAPayer")] }),
     messageVide: MESSAGE_AUCUNE_VENTE,
@@ -243,7 +251,7 @@ export function decouperEnTranches(periode: PeriodeExport, jours: number): Perio
 
 // Le MÊME état que construireEtatVentes, calculé tranche par tranche avec une pause entre chacune. Sur un an de ventes (25 000 factures), le calcul d'un
 // seul bloc bloquait le serveur près de 3 secondes avec le PDF : un caissier qui encaisse au même moment attendait. Chaque tranche ne bloque plus que le
-// temps de quelques jours de ventes. Les tranches se recollent sans perte : le journal est trié par date de facture, les paiements d'une facture sont
+// temps de quelques jours de ventes. Les tranches se recollent sans perte : le journal est trié par date de vente, les paiements d'une facture sont
 // lus en entier avec elle, les avoirs avec leur vente, et les familles et modes de paiement s'additionnent.
 export async function construireEtatVentesCedant(db: Db, siteId: number, periode: PeriodeExport, options: OptionsEtatVentes = {}): Promise<EtatImprimable> {
   verifierPeriodeExport(periode);
@@ -256,7 +264,7 @@ export async function construireEtatVentesCedant(db: Db, siteId: number, periode
 
   let joursParTranche = options.joursParTranche;
   if (joursParTranche === undefined) {
-    const { nombre } = db.select({ nombre: sql<number>`count(*)` }).from(schema.facture).where(facturesDeLaPeriode(db, siteId, periode)).get()!;
+    const nombre = nombreEcritures(db, siteId, plage(periode));
     joursParTranche = joursParTranchePourVolume(nombre, joursAvantEcheance(periode.au, periode.du) + 1);
   }
 

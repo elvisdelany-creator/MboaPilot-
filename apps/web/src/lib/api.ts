@@ -151,6 +151,10 @@ export interface RecuFactureServeur {
   montantTaxe: number;
   jetonVerification: string;
   paiements: { mode: "CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY"; montant: number; dateHeure: string }[];
+  // ce qui a changé depuis la vente : avoirs (montants négatifs), argent rendu, solde dû aujourd'hui
+  avoirs: { idFacture: number; dateHeure: string; montant: number }[];
+  rembourse: number;
+  soldeDu: number;
 }
 
 export async function chargerRecuFacture(token: string, idFacture: number): Promise<RecuFactureServeur> {
@@ -171,6 +175,8 @@ export interface LigneFacture {
   montantDejaCredite: number;
   prixApplique: number;
   ligneOrigineId: number | null;
+  // nom de ce qui a été vendu : article, kit, option, formule ou main-d'œuvre
+  libelle: string;
   libelleProduit: string | null;
   libelleKit: string | null;
 }
@@ -244,6 +250,8 @@ export interface VenteEnAttente {
   numeroAbonnement: number | null;
   // pourquoi l'annulation est impossible pour l'instant (une opération plus récente repose sur l'abonnement), sinon null
   blocage: string | null;
+  // la vente a déjà compté ou reçu un encaissement : annulée, sa facture reste dans les comptes
+  resteAuxComptes: boolean;
   lignes: { libelle: string; quantite: number }[];
   paiementEnCours: boolean;
 }

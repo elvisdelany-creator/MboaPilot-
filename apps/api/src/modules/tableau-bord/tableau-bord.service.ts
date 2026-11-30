@@ -1,7 +1,8 @@
 import { and, eq, gte, inArray, isNotNull, lt } from "drizzle-orm";
-import { bornesJourDouala, genererPlageJours, jourDouala } from "@mboapilot/shared";
+import { bornesJourDouala, genererPlageJours } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
+import { ecrituresNettes, type BornesEcritures } from "../factures/ecritures-vente.js";
 import { listerAlertesEcheance } from "../jobs/alerte-echeance.repository.js";
 import { listerAlertesStock } from "../stock/stock.service.js";
 
@@ -14,29 +15,25 @@ export interface IndicateursJour {
 
 // Une ligne d'avoir (6.4) porte une quantité positive et un prix négatif : sa
 // quantité et sa marge doivent se retrancher de celles de la vente d'origine,
-// pas s'y ajouter.
-function construireSignesFactures(factures: { idFacture: number; type: string }[]): Map<number, 1 | -1> {
-  return new Map(factures.map((f) => [f.idFacture, f.type === "AVOIR" ? -1 : 1]));
+// pas s'y ajouter — et l'inverse pour l'annulation d'une vente.
+function construireSignesFactures(factures: { idFacture: number; type: string; sens: number }[]): Map<number, number> {
+  return new Map(factures.map((f) => [f.idFacture, (f.type === "AVOIR" ? -1 : 1) * f.sens]));
 }
 
-// 11.1 : factures VALIDEES d'un site sur un jour donné — filtrées en SQL (index
-// site/statut/date) : charger toutes les factures du site pour filtrer en
-// mémoire coûtait 1 à 2 s à 150 000 factures.
-function facturesValideesDuJour(db: Db, siteId: number, jour: string) {
-  const { debut, fin } = bornesJourDouala(jour);
+// 11.1 : les factures d'un site qui comptent sur une période, avec leur jour et leur sens (−1 : vente annulée ce jour-là), lues dans les
+// écritures de vente par leur index de date : charger toutes les factures du site pour filtrer en mémoire coûtait 1 à 2 s à 150 000 factures.
+function ventesComptees(db: Db, siteId: number, bornes: BornesEcritures) {
+  const ecritures = ecrituresNettes(db, bornes);
   return db
-    .select()
-    .from(schema.facture)
-    .where(
-      and(
-        eq(schema.facture.siteId, siteId),
-        eq(schema.facture.statut, "VALIDEE"),
-        gte(schema.facture.dateCreation, debut),
-        lt(schema.facture.dateCreation, fin),
-      ),
-    )
-    .all();
+    .select({ facture: schema.facture, jour: ecritures.jour, sens: ecritures.sens })
+    .from(ecritures)
+    .innerJoin(schema.facture, eq(ecritures.idFacture, schema.facture.idFacture))
+    .where(eq(schema.facture.siteId, siteId))
+    .all()
+    .map(({ facture, jour, sens }) => ({ ...facture, jour, sens }));
 }
+
+const ventesDuJour = (db: Db, siteId: number, jour: string) => ventesComptees(db, siteId, bornesJourDouala(jour));
 
 // marge estimée d'une ligne de produit vendue (ou reprise par avoir : prix_applique est alors négatif, le signe vient de la facture) :
 // prix réellement facturé (remise déduite) − coût de revient à jour de l'article (coût moyen pondéré, qui suit achats et transferts).
@@ -52,9 +49,9 @@ function margeEstimeeDeLigne(produit: { coutRevient: number; margeValeur: number
 // d'abonnement/kit ne portent pas de marge dans le modèle actuel (5.1.1 ne
 // prévoit pas de coût de revient pour les formules — non tranché ici).
 export function calculerIndicateursJour(db: Db, siteId: number, aujourdHui: string): IndicateursJour {
-  const facturesJour = facturesValideesDuJour(db, siteId, aujourdHui);
+  const facturesJour = ventesDuJour(db, siteId, aujourdHui);
 
-  const chiffreAffairesJour = facturesJour.reduce((total, f) => total + f.montantTotal, 0);
+  const chiffreAffairesJour = facturesJour.reduce((total, f) => total + f.sens * f.montantTotal, 0);
 
   const idsFactures = facturesJour.map((f) => f.idFacture);
   const lignes = idsFactures.length > 0 ? db.select().from(schema.ligneVente).where(inArray(schema.ligneVente.idFacture, idsFactures)).all() : [];
@@ -92,29 +89,26 @@ export function calculerEvolutionCA(db: Db, siteId: number, aujourdHui: string, 
   const jours = genererPlageJours(aujourdHui, nombreJours);
   const premierJour = jours[0];
 
-  const factures = db
-    .select()
-    .from(schema.facture)
-    .where(and(eq(schema.facture.siteId, siteId), eq(schema.facture.statut, "VALIDEE"), gte(schema.facture.dateCreation, bornesJourDouala(premierJour).debut)))
-    .all();
+  const ventes = ventesComptees(db, siteId, { debut: bornesJourDouala(premierJour).debut });
 
   const montantParJour = new Map<string, number>();
+  const ajouter = (jour: string, montant: number) => montantParJour.set(jour, (montantParJour.get(jour) ?? 0) + montant);
 
   if (!libelleFamille) {
-    for (const f of factures) {
-      const jour = jourDouala(f.dateCreation);
-      montantParJour.set(jour, (montantParJour.get(jour) ?? 0) + f.montantTotal);
-    }
+    for (const v of ventes) ajouter(v.jour, v.sens * v.montantTotal);
   } else {
-    const factureParId = new Map(factures.map((f) => [f.idFacture, f]));
-    const idsFactures = factures.map((f) => f.idFacture);
+    const idsFactures = [...new Set(ventes.map((v) => v.idFacture))];
     const lignes = idsFactures.length > 0 ? db.select().from(schema.ligneVente).where(inArray(schema.ligneVente.idFacture, idsFactures)).all() : [];
     const resoudreFamille = creerResolveurFamilleLigne(db);
+    const montantParFacture = new Map<number, number>();
     for (const ligne of lignes) {
       if (resoudreFamille(ligne) !== libelleFamille) continue;
-      const facture = factureParId.get(ligne.idFacture)!;
-      const jour = jourDouala(facture.dateCreation);
-      montantParJour.set(jour, (montantParJour.get(jour) ?? 0) + ligne.prixApplique);
+      montantParFacture.set(ligne.idFacture, (montantParFacture.get(ligne.idFacture) ?? 0) + ligne.prixApplique);
+    }
+    // une même vente peut compter un jour et être annulée un autre
+    for (const v of ventes) {
+      const montant = montantParFacture.get(v.idFacture);
+      if (montant !== undefined) ajouter(v.jour, v.sens * montant);
     }
   }
 
@@ -170,6 +164,7 @@ export const LIBELLE_AUTRE = "Autre";
 // ensemble : elle se repère une fois pour toutes par le lien du dossier, sans lecture par ligne.
 export function creerResolveurFamilleLigne(db: Db): (ligne: typeof schema.ligneVente.$inferSelect) => string {
   const memo = new Map<string, string>();
+  const facturesCorrigees = new Map<number, number>(); // ligne corrigée par un avoir → sa facture
   const facturesSav = new Set(
     db
       .select({ idFacture: schema.savDossier.idFacture })
@@ -178,9 +173,19 @@ export function creerResolveurFamilleLigne(db: Db): (ligne: typeof schema.ligneV
       .all()
       .map((d) => d.idFacture),
   );
+  // une ligne d'avoir prend la famille de la ligne qu'elle corrige : un avoir sur une réparation reste du SAV
+  const factureDOrigine = (ligne: typeof schema.ligneVente.$inferSelect): number => {
+    if (ligne.ligneOrigineId === null) return ligne.idFacture;
+    let idFacture = facturesCorrigees.get(ligne.ligneOrigineId);
+    if (idFacture === undefined) {
+      idFacture = db.select({ idFacture: schema.ligneVente.idFacture }).from(schema.ligneVente).where(eq(schema.ligneVente.idLigne, ligne.ligneOrigineId)).get()?.idFacture ?? ligne.idFacture;
+      facturesCorrigees.set(ligne.ligneOrigineId, idFacture);
+    }
+    return idFacture;
+  };
   return (ligne) => {
-    if (facturesSav.has(ligne.idFacture)) return LIBELLE_SAV;
-    const cle = `${ligne.numeroAbonnement ?? ""}|${ligne.idKit ?? ""}|${ligne.idProduit ?? ""}`;
+    if (facturesSav.size > 0 && facturesSav.has(factureDOrigine(ligne))) return LIBELLE_SAV;
+    const cle = `${ligne.idFormule ?? ""}|${ligne.numeroAbonnement ?? ""}|${ligne.idKit ?? ""}|${ligne.idProduit ?? ""}`;
     let libelle = memo.get(cle);
     if (libelle === undefined) {
       libelle = resoudreLibelleFamilleLigne(db, ligne);
@@ -191,9 +196,10 @@ export function creerResolveurFamilleLigne(db: Db): (ligne: typeof schema.ligneV
 }
 
 function resoudreLibelleFamilleLigne(db: Db, ligne: typeof schema.ligneVente.$inferSelect): string {
-  if (ligne.numeroAbonnement !== null) {
-    const abonnement = db.select().from(schema.abonnement).where(eq(schema.abonnement.numeroAbonnement, ligne.numeroAbonnement)).get();
-    const formule = abonnement && db.select().from(schema.formule).where(eq(schema.formule.idFormule, abonnement.idFormule)).get();
+  if (ligne.idFormule !== null || ligne.numeroAbonnement !== null) {
+    const idFormule =
+      ligne.idFormule ?? db.select().from(schema.abonnement).where(eq(schema.abonnement.numeroAbonnement, ligne.numeroAbonnement!)).get()?.idFormule;
+    const formule = idFormule === undefined ? undefined : db.select().from(schema.formule).where(eq(schema.formule.idFormule, idFormule)).get();
     const famille = formule && db.select().from(schema.familleAbonnement).where(eq(schema.familleAbonnement.idFamille, formule.idFamille)).get();
     if (famille) return famille.libelle;
   }
@@ -219,16 +225,17 @@ export interface VentilationCAFamille {
 // streaming, structurellement identiques, 5.9) apparaît sous son propre
 // libellé ; le hors-abonnement se regroupe sous Produits & Services / SAV.
 export function calculerVentilationCAJour(db: Db, siteId: number, aujourdHui: string): VentilationCAFamille[] {
-  const facturesJour = facturesValideesDuJour(db, siteId, aujourdHui);
+  const facturesJour = ventesDuJour(db, siteId, aujourdHui);
 
   const idsFactures = facturesJour.map((f) => f.idFacture);
   const lignes = idsFactures.length > 0 ? db.select().from(schema.ligneVente).where(inArray(schema.ligneVente.idFacture, idsFactures)).all() : [];
 
+  const sensParFacture = new Map(facturesJour.map((f) => [f.idFacture, f.sens]));
   const totalParLibelle = new Map<string, number>();
   const resoudreFamille = creerResolveurFamilleLigne(db);
   for (const ligne of lignes) {
     const libelle = resoudreFamille(ligne);
-    totalParLibelle.set(libelle, (totalParLibelle.get(libelle) ?? 0) + ligne.prixApplique);
+    totalParLibelle.set(libelle, (totalParLibelle.get(libelle) ?? 0) + sensParFacture.get(ligne.idFacture)! * ligne.prixApplique);
   }
 
   return [...totalParLibelle.entries()].map(([libelle, montant]) => ({ libelle, montant })).sort((a, b) => b.montant - a.montant);
@@ -247,7 +254,7 @@ export interface MargeArticle {
 // d'abonnement/kit/option sont ignorées, pas de coût de revient prévu pour
 // les formules (5.1.1 — non tranché).
 export function calculerMargeParArticleJour(db: Db, siteId: number, aujourdHui: string): MargeArticle[] {
-  const facturesJour = facturesValideesDuJour(db, siteId, aujourdHui);
+  const facturesJour = ventesDuJour(db, siteId, aujourdHui);
 
   const idsFactures = facturesJour.map((f) => f.idFacture);
   const lignes = idsFactures.length > 0 ? db.select().from(schema.ligneVente).where(inArray(schema.ligneVente.idFacture, idsFactures)).all() : [];
@@ -279,6 +286,6 @@ export function listerCommissionsCanalplusEnCours(db: Db, siteId: number) {
     .from(schema.suiviCommissionCanalplus)
     .innerJoin(schema.abonnement, eq(schema.suiviCommissionCanalplus.numeroAbonnement, schema.abonnement.numeroAbonnement))
     .innerJoin(schema.abonne, eq(schema.abonnement.idAbonne, schema.abonne.idAbonne))
-    .where(and(eq(schema.abonnement.siteId, siteId), eq(schema.suiviCommissionCanalplus.statut, "EN_COURS")))
+    .where(and(eq(schema.abonnement.siteId, siteId), eq(schema.suiviCommissionCanalplus.statut, "EN_COURS"), eq(schema.suiviCommissionCanalplus.suspendue, 0)))
     .all();
 }

@@ -126,6 +126,21 @@ export function FicheApporteurPanel({ fiche, onEnregistrerReglement }: Props) {
 
       <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Règlement des commissions</p>
+        {/* un solde qu'on ne montre pas ne s'affiche pas « 0 » : il se dit */}
+        {fiche.motifMasquage ? (
+          <>
+            <Card className="max-w-xs gap-1 p-3">
+              <p className="text-xs text-muted-foreground">Confirmées dans votre boutique</p>
+              <p className="text-base font-semibold tabular-nums text-card-foreground">{formateurFcfa.format(fiche.montantCommissionConfirmee)}</p>
+            </Card>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {fiche.motifMasquage === "PLUSIEURS_BOUTIQUES"
+                ? "Le solde et les règlements de cet apporteur concernent plusieurs boutiques : l'administrateur les suit et les paie."
+                : "Le solde et les règlements ne sont pas affichés pour votre compte."}
+            </p>
+          </>
+        ) : (
+          <>
         <div className="grid grid-cols-3 gap-3">
           <Card className="gap-1 p-3">
             <p className="text-xs text-muted-foreground">Confirmées</p>
@@ -200,6 +215,8 @@ export function FicheApporteurPanel({ fiche, onEnregistrerReglement }: Props) {
               {enCours ? "Enregistrement…" : "Régler"}
             </Button>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

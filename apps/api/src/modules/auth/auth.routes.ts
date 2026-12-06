@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
-import { signerSession, type Guard } from "./auth.plugin.js";
+import { MESSAGE_BOUTIQUE_DESACTIVEE, personnelDUneBoutiqueFermee, signerSession, type Guard } from "./auth.plugin.js";
+import { nomBoutiqueAffiche } from "../utilisateurs/site.repository.js";
 import { authentifierAsync, changerSonMotDePasse, MESSAGE_VERROUILLE, type OptionsAuthentification } from "./auth.service.js";
 import { cleVerrouConnexion, type VerrouConnexion } from "./verrou-connexion.js";
 import { messageClient } from "../../lib/erreurs-api.js";
@@ -25,7 +26,7 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db, authRequis: Gua
   // exposer le hash du mot de passe.
   app.get("/api/v1/auth/moi", { preHandler: [authRequis] }, async (request, reply) => {
     const u = db.select().from(schema.utilisateur).where(eq(schema.utilisateur.idUser, request.user.idUser)).get()!;
-    reply.code(200).send({ idUser: u.idUser, siteId: u.siteId, nom: u.nom, prenom: u.prenom, identifiant: u.identifiant, role: u.role, idApporteur: u.idApporteur });
+    reply.code(200).send({ idUser: u.idUser, siteId: u.siteId, nom: u.nom, prenom: u.prenom, identifiant: u.identifiant, role: u.role, idApporteur: u.idApporteur, boutique: nomBoutiqueAffiche(db, u.siteId) });
   });
 
   // 11.2 : session glissante — l'application ouverte renouvelle sa session au fil de la journée (ouverture, retour sur la fenêtre,
@@ -78,6 +79,11 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db, authRequis: Gua
         throw echec;
       }
       if (cle && verrouParAdresse) verrouParAdresse.verrou.reinitialiser(cle);
+      // dit seulement à qui connaît le mot de passe : ce n'est pas un échec de connexion
+      if (personnelDUneBoutiqueFermee(db, utilisateur)) {
+        reply.code(403).send({ erreur: MESSAGE_BOUTIQUE_DESACTIVEE });
+        return;
+      }
       // mot de passe juste mais plus de place dans la formule : ce n'est pas un échec de connexion
       const refus = places?.prendrePlace(utilisateur);
       if (refus) {
@@ -85,7 +91,7 @@ export function registerAuthRoutes(app: FastifyInstance, db: Db, authRequis: Gua
         return;
       }
       const token = signerSession(app, db, utilisateur.idUser);
-      reply.code(200).send({ token, utilisateur });
+      reply.code(200).send({ token, utilisateur: { ...utilisateur, boutique: nomBoutiqueAffiche(db, utilisateur.siteId) } });
     } catch (erreur) {
       // 11.2 : propage le message réel (générique pour un échec, distinct pour un
       // compte verrouillé) — l'API ne masque plus systématiquement la raison.

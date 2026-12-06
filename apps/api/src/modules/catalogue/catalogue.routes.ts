@@ -11,7 +11,7 @@ import {
   delierOptionFormule,
   lierOptionFormule,
   listerCatalogue,
-  listerComposantsKit,
+  listerComposantsKitPourSite,
   listerFamilles,
   listerFormules,
   listerKits,
@@ -212,7 +212,7 @@ export function registerCatalogueRoutes(app: FastifyInstance, db: Db, guards: { 
     "/api/v1/catalogue/kits/:idKit/composants",
     { preHandler: [guards.authRequis, guards.lectureInterne] },
     async (request, reply) => {
-      reply.code(200).send(listerComposantsKit(db, Number(request.params.idKit)));
+      reply.code(200).send(listerComposantsKitPourSite(db, Number(request.params.idKit), request.user.siteId));
     }
   );
 

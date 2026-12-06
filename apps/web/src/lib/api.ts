@@ -1207,7 +1207,7 @@ export async function creerSiteRequete(token: string, payload: { nom: string; ad
 export async function modifierSiteRequete(
   token: string,
   idSite: number,
-  payload: { nom?: string; adresse?: string; actif?: boolean }
+  payload: { nom?: string; adresse?: string; telephone?: string; telephoneWhatsapp?: string; email?: string; siteWeb?: string; actif?: boolean }
 ): Promise<Site> {
   const reponse = await appelerServeur(`${BASE}/sites/${idSite}`, {
     method: "PATCH",
@@ -1438,10 +1438,16 @@ export async function supprimerPrixDecodeurKitRequete(token: string, idKit: numb
 
 // 5.1, 5.2 : composition physique d'un kit ("produit composé") — décrémentée
 // du stock à la vente
-export interface ComposantKit {
+export interface SaisieComposantKit {
   idKit: number;
   idProduit: number;
   quantite: number;
+}
+
+export interface ComposantKit extends SaisieComposantKit {
+  libelle: string;
+  // l'article manque à la boutique de l'appelant : le kit ne peut pas s'y vendre
+  manqueIci: boolean;
 }
 
 export async function chargerComposantsKit(token: string, idKit: number): Promise<ComposantKit[]> {
@@ -1449,13 +1455,13 @@ export async function chargerComposantsKit(token: string, idKit: number): Promis
   return lireJson<ComposantKit[]>(reponse);
 }
 
-export async function definirComposantKitRequete(token: string, payload: ComposantKit): Promise<ComposantKit> {
+export async function definirComposantKitRequete(token: string, payload: SaisieComposantKit): Promise<SaisieComposantKit> {
   const reponse = await appelerServeur(`${BASE}/catalogue/kits/composants`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headersAuth(token) },
     body: JSON.stringify(payload),
   });
-  return lireJson<ComposantKit>(reponse);
+  return lireJson<SaisieComposantKit>(reponse);
 }
 
 export async function supprimerComposantKitRequete(token: string, idKit: number, idProduit: number): Promise<void> {

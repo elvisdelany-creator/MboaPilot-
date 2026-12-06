@@ -2,14 +2,9 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "../../db/types.js";
 import type { Guard, RouteGuards } from "../auth/auth.plugin.js";
 import { creerApporteur, listerApporteurs, modifierApporteur, type CreerApporteurInput, type ModifierApporteurInput } from "./apporteur.repository.js";
-import { construireFicheApporteur, enregistrerReglement, ficheVisibleParApporteur } from "./apporteur.service.js";
+import { construireFicheApporteur, enregistrerReglement, ficheVisibleParApporteur, perimetreFicheApporteur } from "./apporteur.service.js";
 import { envoyerErreur } from "../../lib/erreurs-api.js";
 import { exigerCorpsObjet } from "../../lib/validation.js";
-
-// boutique à laquelle limiter la vue d'un apporteur, ou undefined pour la vue complète (administrateur, apporteur lui-même)
-export function siteRestreint(utilisateur: { role: string; siteId: number }): number | undefined {
-  return utilisateur.role === "ADMINISTRATEUR" || utilisateur.role === "APPORTEUR" ? undefined : utilisateur.siteId;
-}
 
 // 6.3, 2.5.1 : gestion des apporteurs (Administrateur/Gérant) ; consultation
 // de la fiche également accessible aux rôles de vente (pour choisir un
@@ -66,9 +61,10 @@ export function registerApporteursRoutes(
         return;
       }
       try {
-        // 2.5.2 : chaque boutique ne voit de l'apporteur que ses propres clients ; l'administrateur et l'apporteur lui-même voient tout
-        const fiche = construireFicheApporteur(db, idApporteur, siteRestreint(request.user));
-        reply.code(200).send(request.user.role === "APPORTEUR" ? ficheVisibleParApporteur(fiche) : fiche);
+        // 2.5.2 : voir perimetreFicheApporteur
+        const { siteId, motifMasquage } = perimetreFicheApporteur(db, request.user, idApporteur);
+        const fiche = construireFicheApporteur(db, idApporteur, siteId);
+        reply.code(200).send(request.user.role === "APPORTEUR" ? ficheVisibleParApporteur(fiche) : { ...fiche, motifMasquage });
       } catch (erreur) {
         envoyerErreur(reply, erreur);
       }
@@ -84,6 +80,11 @@ export function registerApporteursRoutes(
   }>("/api/v1/apporteurs/:idApporteur/reglements", { preHandler: [guards.authRequis, guards.gestionApporteurs] }, async (request, reply) => {
     try {
       exigerCorpsObjet(request.body);
+      // 6.3 : le gérant paie ce qu'il voit. Avec plusieurs boutiques, le solde les mêle : seul l'administrateur règle
+      if (perimetreFicheApporteur(db, request.user, Number(request.params.idApporteur)).motifMasquage) {
+        reply.code(403).send({ erreur: "Avec plusieurs boutiques, les commissions sont réglées par l'administrateur" });
+        return;
+      }
       // l'apporteur est celui de l'adresse : placé après le corps, un « apporteurId » du corps le remplaçait
       const reglement = enregistrerReglement(db, { ...request.body, apporteurId: Number(request.params.idApporteur) });
       reply.code(201).send(reglement);

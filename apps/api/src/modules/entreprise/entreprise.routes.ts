@@ -127,7 +127,9 @@ export function registerEntrepriseRoutes(app: FastifyInstance, db: Db, dossierLo
     { preHandler: [guards.authRequis, guards.gestionParametres] },
     async (request, reply) => {
       try {
-        const site = modifierSite(db, request.user.siteId, request.body);
+        // seuls les deux réglages de l'imprimante : le reste de la fiche de la boutique (nom, ouverture) n'appartient pas à ce formulaire
+        const { imprimanteHote, imprimantePort } = request.body ?? {};
+        const site = modifierSite(db, request.user.siteId, { imprimanteHote, imprimantePort });
         if (!site) {
           reply.code(404).send({ erreur: "Site introuvable" });
           return;

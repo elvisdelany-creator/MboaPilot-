@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { texteFacultatif } from "../../lib/champs-texte.js";
@@ -114,6 +114,36 @@ export function construireFicheApporteur(db: Db, idApporteur: number, siteId?: n
   return { apporteur, abonnes, chiffreAffaires, commissionsCanalplus, reglements: [], montantCommissionConfirmee, montantCommissionRegle: 0, soldeCommissionDu: 0 };
 }
 
+export type MotifMasquage = "PLUSIEURS_BOUTIQUES" | "ROLE";
+
+// vrai quand tout ce qui concerne cet apporteur tient dans la boutique : aucune autre n'est ouverte, et aucune autre (même fermée) n'a de
+// client ni de commission de lui
+function toutTientDansLaBoutique(db: Db, siteId: number, idApporteur: number): boolean {
+  const site = db.select().from(schema.site).where(eq(schema.site.idSite, siteId)).get();
+  if (!site) return false;
+  const autres = db.select().from(schema.site).where(and(eq(schema.site.idEntreprise, site.idEntreprise), ne(schema.site.idSite, siteId))).all();
+  if (autres.some((s) => s.actif === 1)) return false;
+  if (autres.length === 0) return true;
+  const idsAutres = autres.map((s) => s.idSite);
+  const client = db.select().from(schema.abonne).where(and(eq(schema.abonne.apporteurId, idApporteur), inArray(schema.abonne.siteId, idsAutres))).get();
+  const commission = db
+    .select({ idSuivi: schema.suiviCommissionCanalplus.idSuivi })
+    .from(schema.suiviCommissionCanalplus)
+    .innerJoin(schema.abonnement, eq(schema.abonnement.numeroAbonnement, schema.suiviCommissionCanalplus.numeroAbonnement))
+    .where(and(eq(schema.suiviCommissionCanalplus.apporteurId, idApporteur), inArray(schema.abonnement.siteId, idsAutres)))
+    .get();
+  return !client && !commission;
+}
+
+// 2.5.2, 6.3 : jusqu'où un compte voit la fiche d'un apporteur. L'administrateur et l'apporteur voient tout. Le gérant et le comptable
+// aussi tant que tout tient dans leur boutique ; au-delà, ils n'en voient que leur boutique, sans le solde ni les règlements, qui mêlent
+// plusieurs boutiques : l'écran le dit au lieu d'afficher zéro.
+export function perimetreFicheApporteur(db: Db, utilisateur: { role: string; siteId: number }, idApporteur: number): { siteId?: number; motifMasquage: MotifMasquage | null } {
+  if (utilisateur.role === "ADMINISTRATEUR" || utilisateur.role === "APPORTEUR") return { motifMasquage: null };
+  if (utilisateur.role !== "GERANT" && utilisateur.role !== "COMPTABLE") return { siteId: utilisateur.siteId, motifMasquage: "ROLE" };
+  return toutTientDansLaBoutique(db, utilisateur.siteId, idApporteur) ? { motifMasquage: null } : { siteId: utilisateur.siteId, motifMasquage: "PLUSIEURS_BOUTIQUES" };
+}
+
 export interface ResumeApporteur {
   idApporteur: number;
   nom: string;
@@ -127,11 +157,12 @@ export interface ResumeApporteur {
 // générés par chaque apporteur" — résumé compact pour le tableau de bord,
 // réutilise construireFicheApporteur pour ne pas dupliquer le calcul.
 // Seuls les apporteurs actifs sont consolidés, triés du CA le plus élevé au plus faible.
-export function listerResumesApporteurs(db: Db, siteId?: number): ResumeApporteur[] {
+// `perimetre` : la boutique à laquelle limiter les chiffres, la même pour tous ou choisie apporteur par apporteur
+export function listerResumesApporteurs(db: Db, perimetre?: number | ((idApporteur: number) => number | undefined)): ResumeApporteur[] {
   return listerApporteurs(db)
     .filter((a) => a.actif === 1)
     .map((a) => {
-      const fiche = construireFicheApporteur(db, a.idApporteur, siteId);
+      const fiche = construireFicheApporteur(db, a.idApporteur, typeof perimetre === "function" ? perimetre(a.idApporteur) : perimetre);
       return {
         idApporteur: a.idApporteur,
         nom: a.nom,

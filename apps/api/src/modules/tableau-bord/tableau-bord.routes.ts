@@ -10,8 +10,7 @@ import {
   listerCommissionsCanalplusEnCours,
   listerEncaissementsJour,
 } from "./tableau-bord.service.js";
-import { listerResumesApporteurs } from "../apporteurs/apporteur.service.js";
-import { siteRestreint } from "../apporteurs/apporteurs.routes.js";
+import { listerResumesApporteurs, perimetreFicheApporteur } from "../apporteurs/apporteur.service.js";
 
 // 11.1 : les requêtes bornent les factures par plage de dates — un `aujourdHui`
 // absent ou invalide est refusé ici (400) plutôt que de faire échouer le calcul.
@@ -89,6 +88,6 @@ export function registerTableauBordRoutes(app: FastifyInstance, db: Db, guards: 
   // générés par chaque apporteur" — les apporteurs sont communs à l'entreprise, mais chaque boutique ne voit que
   // son propre chiffre d'affaires (2.5.2) ; l'administrateur consolide toutes les boutiques
   app.get("/api/v1/tableau-bord/apporteurs", { preHandler: [guards.authRequis, guards.pilotage] }, async (request, reply) => {
-    reply.code(200).send(listerResumesApporteurs(db, siteRestreint(request.user)));
+    reply.code(200).send(listerResumesApporteurs(db, (idApporteur) => perimetreFicheApporteur(db, request.user, idApporteur).siteId));
   });
 }

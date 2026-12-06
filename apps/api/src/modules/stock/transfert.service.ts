@@ -1,11 +1,11 @@
-import { and, eq } from "drizzle-orm";
-import { calculerCoutMoyenPondere, normaliserLibelle } from "@mboapilot/shared";
+import { eq } from "drizzle-orm";
+import { calculerCoutMoyenPondere } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { enregistrerMouvement } from "./stock.repository.js";
 import { exigerCorpsObjet, verifierEntier } from "../../lib/validation.js";
 import { texteFacultatif } from "../../lib/champs-texte.js";
-import { normaliserCodeBarres, trouverProduitParCodeBarres } from "../produits/produit.repository.js";
+import { articleEquivalent, creerArticleDansBoutique } from "./article-par-boutique.js";
 
 export interface TransfererStockParams {
   idProduitSource: number;
@@ -57,39 +57,7 @@ function transfererStockSansTransaction(db: Db, params: TransfererStockParams): 
   // l'écran ne propose que les sites actifs : le serveur l'impose aussi (un article ne se crée pas dans une boutique fermée)
   if (siteDestination.actif !== 1) throw new Error(`Le site « ${siteDestination.nom} » est désactivé : il ne peut pas recevoir de stock`);
 
-  // 8.2 : même repère qu'à l'import CSV — un article retapé sans accent au
-  // site destination ne doit pas créer un doublon (comparaison en JS, la
-  // normalisation NFD n'a pas d'équivalent SQLite natif fiable)
-  const candidatsDestination = db
-    .select()
-    .from(schema.produit)
-    .where(and(eq(schema.produit.siteId, params.siteDestinationId), eq(schema.produit.type, source.type)))
-    .all();
-  let destination = candidatsDestination.find((p) => normaliserLibelle(p.libelle) === normaliserLibelle(source.libelle));
-
-  if (!destination) {
-    // un code-barres n'appartient qu'à un article par site : l'article créé ici ne reprend pas un code déjà porté par un autre
-    const codeSource = normaliserCodeBarres(source.codeBarres) ?? null;
-    const codeReprenable = codeSource && !trouverProduitParCodeBarres(db, params.siteDestinationId, codeSource) ? codeSource : null;
-    destination = db
-      .insert(schema.produit)
-      .values({
-        siteId: params.siteDestinationId,
-        type: source.type,
-        libelle: source.libelle,
-        categorie: source.categorie,
-        codeBarres: codeReprenable,
-        prixVente: source.prixVente,
-        coutRevient: source.coutRevient,
-        margeType: source.margeType,
-        margeValeur: source.margeValeur,
-        margePourcentage: source.margePourcentage,
-        suiviStock: source.suiviStock,
-        seuilAlerte: source.seuilAlerte,
-      })
-      .returning()
-      .get();
-  }
+  const destination = articleEquivalent(db, source, params.siteDestinationId) ?? creerArticleDansBoutique(db, source, params.siteDestinationId);
 
   const produitSource = enregistrerMouvement(db, {
     idProduit: source.idProduit,

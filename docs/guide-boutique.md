@@ -139,6 +139,17 @@ L'entrée **États** de la navigation (Administrateur, Gérant et Comptable) don
 4. « Encaissé sur la période » compte les paiements reçus **pendant** la période ; « Reste à payer » est celui d'**aujourd'hui** sur les ventes de la période. Un solde encaissé après la période fait donc baisser le reste à payer sans changer l'encaissé de la période. La colonne « Encaissé à ce jour » du détail compte tous les paiements reçus à ce jour sur chaque facture, quelle que soit leur date : elle peut donc différer de « Encaissé sur la période », qui ne compte que les paiements reçus pendant la période (y compris ceux de factures plus anciennes).
 5. À l'écran et en PDF, le détail est limité aux **5 000 premières factures** (un message l'indique) : réduisez la période, ou prenez le CSV, qui n'est pas limité.
 
+## 5 ter. Si vous ouvrez une deuxième boutique
+
+1. **Administration → Sites → Nouveau site**, puis **Modifier** pour ses téléphones : ils s'impriment sur ses tickets.
+2. **Administration → Utilisateurs → Nouveau compte**, en choisissant le **site rattaché**. Vous retrouvez ensuite tous les comptes dans la même
+   liste, avec le nom de leur boutique. Le nom de la boutique de chacun s'affiche en haut de l'écran.
+3. **Stock** : transférez le matériel vers la nouvelle boutique. Un kit s'y vend avec **son** stock, sur les articles de même nom : gardez les mêmes
+   noms d'une boutique à l'autre.
+4. Les prix et les kits sont **communs** : ce qu'un gérant change vaut partout.
+5. **Désactiver** une boutique coupe l'accès de son équipe jusqu'à sa réactivation. Rien n'est supprimé.
+6. Les **commissions** des apporteurs sont alors payées par l'administrateur.
+
 ## 6. Si l'ordinateur tombe en panne
 
 Sur un autre ordinateur Windows : installez Node.js, recopiez le dossier du projet, créez `donnees.txt` (section

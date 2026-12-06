@@ -161,7 +161,7 @@ export function NouveauCompteDialog({ ouvert, sites, onFerme, onSucces }: Props)
               </SelectContent>
             </Select>
           </div>
-          {sites.length > 1 && (
+          {sites.filter((s) => s.actif === 1).length > 1 && (
             <div>
               <Label htmlFor="compte-site">Site rattaché</Label>
               <Select value={siteId} onValueChange={setSiteId}>
@@ -169,7 +169,7 @@ export function NouveauCompteDialog({ ouvert, sites, onFerme, onSucces }: Props)
                   <SelectValue placeholder="Votre site" />
                 </SelectTrigger>
                 <SelectContent>
-                  {sites.map((s) => (
+                  {sites.filter((s) => s.actif === 1).map((s) => (
                     <SelectItem key={s.idSite} value={String(s.idSite)}>
                       {s.nom}
                     </SelectItem>

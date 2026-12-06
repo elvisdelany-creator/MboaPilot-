@@ -19,9 +19,8 @@ type CreerSiteBody = Omit<CreerSiteInput, "idEntreprise">;
 
 // 8.7, 2.5.1, 11.5 : gestion des comptes utilisateurs, des sites de
 // l'entreprise et consultation du journal d'audit — réservé à
-// l'Administrateur. La vue de supervision multi-site avec bascule entre
-// sites (2.5.2) est différée en V2 (12.1) : ici, un administrateur gère les
-// comptes et le site auquel il est lui-même rattaché.
+// l'Administrateur, qui gère les comptes de toutes les boutiques. La vue de
+// supervision avec bascule entre sites (2.5.2) est différée en V2 (12.1).
 export function registerUtilisateursRoutes(app: FastifyInstance, db: Db, guards: { authRequis: Guard; admin: Guard }) {
   app.get("/api/v1/utilisateurs", { preHandler: [guards.authRequis, guards.admin] }, async (request, reply) => {
     reply.code(200).send(listerUtilisateurs(db, request.user.siteId));
@@ -37,7 +36,9 @@ export function registerUtilisateursRoutes(app: FastifyInstance, db: Db, guards:
         verifierEntier(request.body.siteId, "Le site", { min: 1, nullable: false });
         verifierEntier(request.body.idApporteur, "L'apporteur", { min: 1 });
         const siteId = request.body.siteId ?? request.user.siteId;
-        if (!trouverSite(db, siteId)) throw new Error(`Site ${siteId} introuvable`);
+        const site = trouverSite(db, siteId);
+        if (!site) throw new Error(`Site ${siteId} introuvable`);
+        if (site.actif !== 1) throw new Error(`La boutique « ${site.nom} » est désactivée : réactivez-la avant d'y créer un compte`);
         const { motDePasseHash: _motDePasseHash, ...utilisateur } = creerUtilisateur(db, { ...request.body, siteId }, request.user.idUser);
         reply.code(201).send(utilisateur);
       } catch (erreur) {
@@ -113,6 +114,11 @@ export function registerUtilisateursRoutes(app: FastifyInstance, db: Db, guards:
     "/api/v1/sites/:idSite",
     { preHandler: [guards.authRequis, guards.admin] },
     async (request, reply) => {
+      // sinon plus personne n'est sûr de pouvoir la rouvrir, et la désactiver permettait d'en ouvrir une autre malgré la formule
+      if (Number(request.params.idSite) === request.user.siteId && request.body?.actif === false) {
+        reply.code(400).send({ erreur: "Impossible de désactiver la boutique à laquelle votre compte est rattaché" });
+        return;
+      }
       try {
         const site = modifierSite(db, Number(request.params.idSite), request.body);
         if (!site) throw new Error(`Site ${request.params.idSite} introuvable`);

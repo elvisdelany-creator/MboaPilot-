@@ -3,6 +3,7 @@ import { normaliserLibelle, type Kit as KitCalcul } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { construireKitCalcul } from "./kit-mapper.js";
+import { articleEquivalent, cleArticle } from "../stock/article-par-boutique.js";
 import { exigerCorpsObjet, verifierEntier } from "../../lib/validation.js";
 import { texteObligatoire } from "../../lib/champs-texte.js";
 import { differencesAudit, journaliserAudit } from "../utilisateurs/audit.repository.js";
@@ -480,17 +481,22 @@ export interface ComposantKitInput {
 // comme definirPrixDecodeurKit, mais concerne l'inventaire, jamais le prix.
 export function definirComposantKit(db: Db, input: ComposantKitInput) {
   verifierEntier(input.quantite, "La quantité du composant", { min: 1, requis: true, nullable: false, message: "La quantité du composant doit être d'au moins 1" });
-  const existant = db
-    .select()
-    .from(schema.kitComposant)
-    .where(and(eq(schema.kitComposant.idKit, input.idKit), eq(schema.kitComposant.idProduit, input.idProduit)))
-    .get();
+  // 2.5.2 : le même article nommé depuis une autre boutique est le même composant, pas une pièce de plus
+  const source = db.select().from(schema.produit).where(eq(schema.produit.idProduit, input.idProduit)).get();
+  const lignes = listerComposantsKit(db, input.idKit);
+  const existant =
+    lignes.find((l) => l.idProduit === input.idProduit) ??
+    (source &&
+      lignes.find((l) => {
+        const autre = db.select().from(schema.produit).where(eq(schema.produit.idProduit, l.idProduit)).get();
+        return autre !== undefined && autre.siteId !== source.siteId && cleArticle(autre) === cleArticle(source);
+      }));
 
   if (existant) {
     return db
       .update(schema.kitComposant)
       .set({ quantite: input.quantite })
-      .where(and(eq(schema.kitComposant.idKit, input.idKit), eq(schema.kitComposant.idProduit, input.idProduit)))
+      .where(and(eq(schema.kitComposant.idKit, input.idKit), eq(schema.kitComposant.idProduit, existant.idProduit)))
       .returning()
       .get();
   }
@@ -504,4 +510,12 @@ export function supprimerComposantKit(db: Db, idKit: number, idProduit: number) 
 
 export function listerComposantsKit(db: Db, idKit: number) {
   return db.select().from(schema.kitComposant).where(eq(schema.kitComposant.idKit, idKit)).all();
+}
+
+// la composition telle qu'une boutique la lit : le nom de chaque article, et s'il lui manque au point d'empêcher la vente du kit
+export function listerComposantsKitPourSite(db: Db, idKit: number, siteId: number) {
+  return listerComposantsKit(db, idKit).map((ligne) => {
+    const modele = db.select().from(schema.produit).where(eq(schema.produit.idProduit, ligne.idProduit)).get()!;
+    return { ...ligne, libelle: modele.libelle, manqueIci: modele.suiviStock === 1 && articleEquivalent(db, modele, siteId) === undefined };
+  });
 }

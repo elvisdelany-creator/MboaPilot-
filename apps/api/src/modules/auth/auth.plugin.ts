@@ -56,6 +56,21 @@ const METHODES_ECRITURE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // sont toujours relus en base à chaque requête, jamais fait confiance à la
 // valeur figée dans le jeton — sinon désactiver un compte ou changer son
 // rôle (Administration) n'aurait aucun effet tant que le jeton n'expire pas.
+export const MESSAGE_BOUTIQUE_DESACTIVEE = "Votre boutique est désactivée. Adressez-vous à l'administrateur de l'entreprise.";
+const MESSAGE_ADMIN_BOUTIQUE_DESACTIVEE = "Votre boutique est désactivée : réactivez-la dans Administration → Sites avant d'y enregistrer une opération.";
+// ce qu'un administrateur resté dans une boutique désactivée peut encore enregistrer : de quoi administrer, et s'en sortir
+const ECRITURES_ADMIN_BOUTIQUE_DESACTIVEE = ["/api/v1/auth", "/api/v1/sites", "/api/v1/utilisateurs", "/api/v1/licence", "/api/v1/sauvegarde", "/api/v1/entreprise"];
+
+export function boutiqueDesactivee(db: Db, siteId: number): boolean {
+  return db.select({ actif: schema.site.actif }).from(schema.site).where(eq(schema.site.idSite, siteId)).get()?.actif !== 1;
+}
+
+// 2.5.2 : une boutique désactivée ne travaille plus. Son personnel n'a plus accès à l'application ; l'administrateur garde le sien pour la
+// rouvrir, et l'apporteur, partenaire de l'entreprise entière, n'est pas concerné.
+export function personnelDUneBoutiqueFermee(db: Db, utilisateur: { role: Role; siteId: number }): boolean {
+  return utilisateur.role !== "ADMINISTRATEUR" && utilisateur.role !== "APPORTEUR" && boutiqueDesactivee(db, utilisateur.siteId);
+}
+
 // `refuserAcces` : contrôle appliqué à un utilisateur authentifié (places de la formule, 10.1) ; renvoie le message de refus, ou null.
 export function creerAuthRequis(db: Db, refuserAcces?: (utilisateur: { idUser: number; role: Role }, route: string) => string | null) {
   return async function authRequis(request: FastifyRequest, reply: FastifyReply) {
@@ -71,6 +86,10 @@ export function creerAuthRequis(db: Db, refuserAcces?: (utilisateur: { idUser: n
       reply.code(401).send({ erreur: "Authentification requise" });
       return;
     }
+    if (personnelDUneBoutiqueFermee(db, utilisateurCourant)) {
+      reply.code(401).send({ erreur: MESSAGE_BOUTIQUE_DESACTIVEE });
+      return;
+    }
     // jeton émis avec un autre mot de passe (ou avant l'introduction de l'empreinte) : session terminée
     if (request.user.e !== empreinteSession(utilisateurCourant.motDePasseHash)) {
       reply.code(401).send({ erreur: "Authentification requise" });
@@ -84,7 +103,18 @@ export function creerAuthRequis(db: Db, refuserAcces?: (utilisateur: { idUser: n
       idApporteur: utilisateurCourant.idApporteur,
     };
 
-    const refus = refuserAcces?.(request.user, request.routeOptions.url ?? "");
+    const route = request.routeOptions.url ?? "";
+    if (
+      request.user.role === "ADMINISTRATEUR" &&
+      METHODES_ECRITURE.has(request.method) &&
+      !ECRITURES_ADMIN_BOUTIQUE_DESACTIVEE.some((prefixe) => route.startsWith(prefixe)) &&
+      boutiqueDesactivee(db, request.user.siteId)
+    ) {
+      await reply.code(403).send({ erreur: MESSAGE_ADMIN_BOUTIQUE_DESACTIVEE });
+      return;
+    }
+
+    const refus = refuserAcces?.(request.user, route);
     if (refus) {
       // « await » : la suite (rôle, traitement) ne doit pas s'exécuter pendant que le refus part
       await reply.code(403).send({ erreur: refus });

@@ -184,6 +184,8 @@ export interface Utilisateur {
   identifiant: string;
   role: Role;
   idApporteur: number | null;
+  // nom de sa boutique quand l'entreprise en a plusieurs, null sinon (absent d'une session ouverte avant cette version)
+  boutique?: string | null;
 }
 
 // 8.7 : compte géré depuis l'administration (distinct de Utilisateur, qui
@@ -199,6 +201,8 @@ export interface CompteUtilisateur {
   idApporteur: number | null;
   actif: number;
   dateCreation: string;
+  nomSite: string;
+  siteActif: number;
 }
 
 export interface Site {
@@ -206,6 +210,10 @@ export interface Site {
   idEntreprise: number;
   nom: string;
   adresse: string | null;
+  telephone: string | null;
+  telephoneWhatsapp: string | null;
+  email: string | null;
+  siteWeb: string | null;
   actif: number;
 }
 
@@ -397,6 +405,8 @@ export interface FicheApporteur {
   montantCommissionConfirmee: number;
   montantCommissionRegle: number;
   soldeCommissionDu: number;
+  // renseigné quand le solde et les règlements ne sont pas montrés à ce compte (absent de la fiche lue par l'apporteur)
+  motifMasquage?: "PLUSIEURS_BOUTIQUES" | "ROLE" | null;
 }
 
 export type TypeMouvementStock = "ACHAT" | "VENTE" | "CASSE" | "TRANSFERT_ENTREE" | "TRANSFERT_SORTIE" | "INVENTAIRE" | "RETOUR_CLIENT";

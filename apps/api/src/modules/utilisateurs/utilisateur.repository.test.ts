@@ -118,16 +118,20 @@ describe("trouverUtilisateurParIdentifiant", () => {
 });
 
 describe("listerUtilisateurs (8.7)", () => {
-  it("liste les utilisateurs du site, actifs et inactifs, sans le hash du mot de passe", () => {
+  it("liste les utilisateurs de toutes les boutiques de l'entreprise, la sienne d'abord, sans le hash du mot de passe", () => {
     creerUtilisateur(db, { siteId, nom: "Nga", prenom: "Valentin", identifiant: "vnga", motDePasse: "motdepasse-secret", role: "CAISSIER" });
     const autreSite = db.insert(schema.site).values({ idEntreprise: 1, nom: "Site B" }).returning().get().idSite;
     creerUtilisateur(db, { siteId: autreSite, nom: "Autre", prenom: "Site", identifiant: "autre", motDePasse: "motdepasse-secret", role: "CAISSIER" });
 
     const liste = listerUtilisateurs(db, siteId);
 
-    expect(liste).toHaveLength(1);
-    expect(liste[0].identifiant).toBe("vnga");
+    expect(liste.map((u) => [u.identifiant, u.nomSite])).toEqual([["vnga", expect.any(String)], ["autre", "Site B"]]);
     expect(liste[0]).not.toHaveProperty("motDePasseHash");
+    // les comptes d'une autre entreprise ne sont pas les siens
+    const ailleurs = db.insert(schema.entreprise).values({ nom: "Autre entreprise" }).returning().get().idEntreprise;
+    const siteAilleurs = db.insert(schema.site).values({ idEntreprise: ailleurs, nom: "Ailleurs" }).returning().get().idSite;
+    creerUtilisateur(db, { siteId: siteAilleurs, nom: "Loin", prenom: "Très", identifiant: "loin", motDePasse: "motdepasse-secret", role: "CAISSIER" });
+    expect(listerUtilisateurs(db, siteId).map((u) => u.identifiant)).not.toContain("loin");
   });
 });
 

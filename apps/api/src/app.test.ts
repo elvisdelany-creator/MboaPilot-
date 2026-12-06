@@ -4231,7 +4231,7 @@ describe("Back-office catalogue : règles de prix dynamique des kits (5.1.1, 8.8
     expect(definition.statusCode).toBe(200);
 
     const composants = await app.inject({ method: "GET", url: `/api/v1/catalogue/kits/${kit.idKit}/composants`, headers: authHeader(tokenAdmin) });
-    expect(composants.json()).toEqual([{ idKit: kit.idKit, idProduit: decodeur.idProduit, quantite: 1 }]);
+    expect(composants.json()).toEqual([{ idKit: kit.idKit, idProduit: decodeur.idProduit, quantite: 1, libelle: expect.any(String), manqueIci: false }]);
 
     await app.inject({
       method: "POST",
@@ -5860,7 +5860,8 @@ describe("GET /api/v1/auth/moi : profil courant (2.5.1, 11.2)", () => {
     const reponse = await app.inject({ method: "GET", url: "/api/v1/auth/moi", headers: authHeader(token) });
 
     expect(reponse.statusCode).toBe(200);
-    expect(reponse.json()).toEqual({ idUser: userId, siteId, nom: "A", prenom: "B", identifiant: "caissier1", role: "CAISSIER", idApporteur: null });
+    // une seule boutique : aucun nom à rappeler à l'écran
+    expect(reponse.json()).toEqual({ idUser: userId, siteId, nom: "A", prenom: "B", identifiant: "caissier1", role: "CAISSIER", idApporteur: null, boutique: null });
     expect(JSON.stringify(reponse.json())).not.toMatch(/hash|motDePasse/i);
   });
 

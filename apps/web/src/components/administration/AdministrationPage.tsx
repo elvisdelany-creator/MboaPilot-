@@ -20,6 +20,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NouveauCompteDialog } from "./NouveauCompteDialog";
 import { ReinitialiserMotDePasseDialog } from "./ReinitialiserMotDePasseDialog";
 import { NouveauSiteDialog } from "./NouveauSiteDialog";
+import { ModifierSiteDialog } from "./ModifierSiteDialog";
+import { DesactiverSiteDialog } from "./DesactiverSiteDialog";
+import { EVENEMENT_PROFIL_A_RELIRE } from "@/lib/evenements";
 import { CatalogueTab } from "./CatalogueTab";
 import { ComptesPartagesTab } from "./ComptesPartagesTab";
 import { ParametresTab } from "./ParametresTab";
@@ -57,10 +60,10 @@ const FILTRES_JOURNAL: { valeur: string; libelle: string; parametres: { perimetr
 
 const formateurDateHeure = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
 
-// 8.7 : gestion des comptes utilisateurs, des sites de l'entreprise et
-// consultation du journal d'audit (11.5) — réservé à l'Administrateur. La
-// bascule de supervision entre plusieurs sites (2.5.2) est différée en V2
-// (12.1) ; ici chaque administrateur gère le site auquel il est rattaché.
+// 8.7 : gestion des comptes utilisateurs (de toutes les boutiques), des sites
+// de l'entreprise et consultation du journal d'audit (11.5) — réservé à
+// l'Administrateur. La bascule de supervision entre plusieurs sites (2.5.2)
+// est différée en V2 (12.1).
 // 8.8 : le paramétrage (catalogue, comptes streaming, taxes/mentions
 // légales/logo) reste, lui, ouvert au Gérant — ces onglets ne sont donc pas
 // restreints comme les comptes/sites/audit ci-dessus.
@@ -80,6 +83,8 @@ export function AdministrationPage({ onNaviguer, ongletInitial }: Props) {
   const parametresJournal = FILTRES_JOURNAL.find((f) => f.valeur === filtreJournal)?.parametres ?? {};
   const [nouveauCompteOuvert, setNouveauCompteOuvert] = useState(false);
   const [nouveauSiteOuvert, setNouveauSiteOuvert] = useState(false);
+  const [siteAModifier, setSiteAModifier] = useState<Site | null>(null);
+  const [siteADesactiver, setSiteADesactiver] = useState<Site | null>(null);
   const [compteReinitCible, setCompteReinitCible] = useState<CompteUtilisateur | null>(null);
 
   function gererErreur(erreur: unknown, messageParDefaut: string) {
@@ -160,10 +165,19 @@ export function AdministrationPage({ onNaviguer, ongletInitial }: Props) {
     }
   }
 
+  // une boutique ouverte, renommée ou désactivée change les listes, le journal et le nom rappelé dans l'en-tête
+  function apresChangementDeSite() {
+    rechargerSites();
+    rechargerComptes();
+    rechargerJournal();
+    window.dispatchEvent(new Event(EVENEMENT_PROFIL_A_RELIRE));
+  }
+
   async function basculerActifSite(site: Site) {
     try {
       await modifierSiteRequete(token, site.idSite, { actif: site.actif !== 1 });
-      rechargerSites();
+      toast.success(site.actif === 1 ? `Boutique « ${site.nom} » désactivée.` : `Boutique « ${site.nom} » réactivée.`);
+      apresChangementDeSite();
     } catch (erreur) {
       gererErreur(erreur, "Échec de la mise à jour du site.");
     }
@@ -215,7 +229,11 @@ export function AdministrationPage({ onNaviguer, ongletInitial }: Props) {
                           <p className="font-medium text-card-foreground">
                             {c.prenom} {c.nom} {soiMeme && <span className="text-muted-foreground">(vous)</span>}
                           </p>
-                          <p className="text-sm text-muted-foreground">@{c.identifiant}</p>
+                          <p className="text-sm text-muted-foreground">
+                            @{c.identifiant}
+                            {sites.length > 1 && ` · ${c.nomSite}`}
+                            {c.siteActif !== 1 && " (boutique désactivée)"}
+                          </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <Select value={c.role} onValueChange={(v) => changerRole(c, v as Role)}>
@@ -261,22 +279,40 @@ export function AdministrationPage({ onNaviguer, ongletInitial }: Props) {
                 </Button>
               </div>
               <ul className="space-y-2">
-                {sites.map((s) => (
-                  <li key={s.idSite}>
-                    <Card className="flex-row items-center justify-between gap-3 p-3">
-                      <div>
-                        <p className="font-medium text-card-foreground">{s.nom}</p>
-                        {s.adresse && <p className="text-sm text-muted-foreground">{s.adresse}</p>}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Badge variant={s.actif === 1 ? "default" : "outline"}>{s.actif === 1 ? "Actif" : "Inactif"}</Badge>
-                        <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => basculerActifSite(s)}>
-                          {s.actif === 1 ? "Désactiver" : "Réactiver"}
-                        </Button>
-                      </div>
-                    </Card>
-                  </li>
-                ))}
+                {sites.map((s) => {
+                  const lAvecVous = s.idSite === utilisateur.siteId;
+                  const coordonnees = [s.adresse, s.telephone].filter(Boolean).join(" · ");
+                  return (
+                    <li key={s.idSite}>
+                      <Card className="flex-row flex-wrap items-center justify-between gap-3 p-3">
+                        <div>
+                          <p className="font-medium text-card-foreground">
+                            {s.nom} {lAvecVous && <span className="text-muted-foreground">(votre boutique)</span>}
+                          </p>
+                          {coordonnees && <p className="text-sm text-muted-foreground">{coordonnees}</p>}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={s.actif === 1 ? "default" : "outline"}>{s.actif === 1 ? "Actif" : "Inactif"}</Badge>
+                          <Button variant="outline" size="sm" className="cursor-pointer" aria-label={`Modifier la boutique ${s.nom}`} onClick={() => setSiteAModifier(s)}>
+                            Modifier
+                          </Button>
+                          {s.actif !== 1 ? (
+                            <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => basculerActifSite(s)}>
+                              Réactiver
+                            </Button>
+                          ) : (
+                            // on ne désactive pas la boutique à laquelle son propre compte est rattaché : pas de bouton à refuser
+                            !lAvecVous && (
+                              <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => setSiteADesactiver(s)}>
+                                Désactiver
+                              </Button>
+                            )
+                          )}
+                        </div>
+                      </Card>
+                    </li>
+                  );
+                })}
               </ul>
             </TabsContent>
               </>
@@ -366,7 +402,16 @@ export function AdministrationPage({ onNaviguer, ongletInitial }: Props) {
       <NouveauSiteDialog
         ouvert={nouveauSiteOuvert}
         onFerme={() => setNouveauSiteOuvert(false)}
-        onSucces={() => { setNouveauSiteOuvert(false); rechargerSites(); }}
+        onSucces={() => { setNouveauSiteOuvert(false); apresChangementDeSite(); }}
+      />
+
+      <ModifierSiteDialog site={siteAModifier} onFerme={() => setSiteAModifier(null)} onSucces={() => { setSiteAModifier(null); apresChangementDeSite(); }} />
+
+      <DesactiverSiteDialog
+        site={siteADesactiver}
+        nombreComptes={comptes?.filter((c) => c.siteId === siteADesactiver?.idSite && c.actif === 1 && c.role !== "ADMINISTRATEUR" && c.role !== "APPORTEUR").length ?? 0}
+        onFerme={() => setSiteADesactiver(null)}
+        onConfirme={(site) => { setSiteADesactiver(null); basculerActifSite(site); }}
       />
 
       <ReinitialiserMotDePasseDialog

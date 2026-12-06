@@ -37,6 +37,12 @@ export function listerSites(db: Db, idEntreprise: number) {
   return db.select().from(schema.site).where(eq(schema.site.idEntreprise, idEntreprise)).all();
 }
 
+// le nom de boutique à rappeler à l'écran : seulement quand l'entreprise en a plusieurs, sinon il n'apprend rien
+export function nomBoutiqueAffiche(db: Db, idSite: number): string | null {
+  const site = trouverSite(db, idSite);
+  return site && listerSites(db, site.idEntreprise).length > 1 ? site.nom : null;
+}
+
 export interface ModifierSiteInput {
   nom?: string;
   adresse?: string;

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { toast } from "sonner";
 import { chargerProfilCourant, deconnexionRequete, ErreurAuthentification, login as loginRequete, renouvelerSessionRequete } from "./api";
 import type { Utilisateur } from "./types";
+import { EVENEMENT_PROFIL_A_RELIRE } from "./evenements";
 
 const CLE_SESSION = "mboapilot.session";
 // 11.2 : session glissante — une session vaut 12 h, mais tant que l'application reste ouverte elle se renouvelle toutes les
@@ -72,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession((courante) => {
           if (!courante || courante.token !== token) return courante;
           const u = courante.utilisateur;
-          const inchange = u.role === profil.role && u.siteId === profil.siteId && u.idApporteur === profil.idApporteur && u.nom === profil.nom && u.prenom === profil.prenom;
+          const inchange = u.role === profil.role && u.siteId === profil.siteId && u.idApporteur === profil.idApporteur && u.nom === profil.nom && u.prenom === profil.prenom && (u.boutique ?? null) === (profil.boutique ?? null);
           if (inchange) return courante;
           if (u.role !== profil.role || u.siteId !== profil.siteId) toast.info("Vos droits d'accès ont changé : l'application a été mise à jour.");
           const miseAJour = { token: courante.token, utilisateur: profil };
@@ -99,10 +100,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     verifierProfil();
     window.addEventListener("focus", verifierProfil);
+    window.addEventListener(EVENEMENT_PROFIL_A_RELIRE, verifierProfil);
     const minuteur = window.setInterval(verifierProfil, INTERVALLE_RENOUVELLEMENT_MS);
     return () => {
       annule = true;
       window.removeEventListener("focus", verifierProfil);
+      window.removeEventListener(EVENEMENT_PROFIL_A_RELIRE, verifierProfil);
       window.clearInterval(minuteur);
     };
     // deconnecter ne dépend que de setters stables

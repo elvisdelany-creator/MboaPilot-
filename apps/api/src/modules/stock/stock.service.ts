@@ -3,6 +3,7 @@ import { calculerCoutMoyenPondere, joursAvantEcheance } from "@mboapilot/shared"
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { enregistrerMouvement } from "./stock.repository.js";
+import { articleEquivalent, cleArticle, creerArticleDansBoutique } from "./article-par-boutique.js";
 import { verifierEntier } from "../../lib/validation.js";
 
 export interface ReceptionnerAchatParams {
@@ -112,23 +113,51 @@ export interface DecrementerComposantsKitParams {
   userId: number;
 }
 
+type Produit = typeof schema.produit.$inferSelect;
+
+interface PieceDuKit {
+  modele: Produit; // la fiche nommée dans la composition, quelle que soit sa boutique
+  article: Produit | undefined; // l'article de même nom dans la boutique qui vend
+  quantite: number;
+}
+
+// 2.5.2, 5.1 : la composition d'un kit est commune à l'entreprise, le matériel appartient à la boutique qui vend. Chaque composant désigne
+// donc l'article de même nom de cette boutique. Le même article nommé depuis plusieurs boutiques ne compte qu'une fois : la ligne de la
+// boutique qui vend l'emporte, sinon la plus grande quantité.
+export function piecesDuKit(db: Db, idKit: number, siteId: number): PieceDuKit[] {
+  const pieces = new Map<string, PieceDuKit>();
+  for (const composant of db.select().from(schema.kitComposant).where(eq(schema.kitComposant.idKit, idKit)).all()) {
+    const modele = db.select().from(schema.produit).where(eq(schema.produit.idProduit, composant.idProduit)).get();
+    if (!modele) continue;
+    const article = articleEquivalent(db, modele, siteId);
+    const cle = article ? `article:${article.idProduit}` : `absent:${cleArticle(modele)}`;
+    const deja = pieces.get(cle);
+    const propre = modele.siteId === siteId;
+    const dejaPropre = deja?.modele.siteId === siteId;
+    if (!deja || (propre && !dejaPropre) || (propre === dejaPropre && composant.quantite > deja.quantite)) {
+      pieces.set(cle, { modele, article, quantite: composant.quantite });
+    }
+  }
+  return [...pieces.values()];
+}
+
 // 5.1, 5.2 : un kit "produit composé" décrémente automatiquement le stock de
 // chacun de ses composants à la vente — un composant sans suivi de stock
 // (accessoire non tracé) est simplement ignoré, comme pour une vente directe.
 export function decrementerComposantsKit(db: Db, params: DecrementerComposantsKitParams) {
-  const composants = db.select().from(schema.kitComposant).where(eq(schema.kitComposant.idKit, params.idKit)).all();
-
-  for (const composant of composants) {
-    const produit = db.select().from(schema.produit).where(eq(schema.produit.idProduit, composant.idProduit)).get();
-    if (produit?.suiviStock === 1) {
-      enregistrerMouvement(db, {
-        idProduit: composant.idProduit,
-        siteId: params.siteId,
-        typeMouvement: "VENTE",
-        quantite: composant.quantite,
-        utilisateurId: params.userId,
-      });
+  for (const { modele, article, quantite } of piecesDuKit(db, params.idKit, params.siteId)) {
+    if (!article) {
+      if (modele.suiviStock !== 1) continue;
+      throw new Error(`Ce kit demande « ${modele.libelle} », que cette boutique n'a pas à son catalogue : créez l'article ou transférez-en depuis une autre boutique`);
     }
+    if (article.suiviStock !== 1) continue;
+    enregistrerMouvement(db, {
+      idProduit: article.idProduit,
+      siteId: params.siteId,
+      typeMouvement: "VENTE",
+      quantite,
+      utilisateurId: params.userId,
+    });
   }
 }
 
@@ -140,19 +169,17 @@ export interface RestituerComposantsKitParams extends DecrementerComposantsKitPa
 // pour sa quantité de composition, multipliée par le nombre de kits crédités. Sans cela, le matériel d'un kit repris
 // restait absent du stock alors qu'il est revenu au magasin.
 export function restituerComposantsKit(db: Db, params: RestituerComposantsKitParams) {
-  const composants = db.select().from(schema.kitComposant).where(eq(schema.kitComposant.idKit, params.idKit)).all();
-
-  for (const composant of composants) {
-    const produit = db.select().from(schema.produit).where(eq(schema.produit.idProduit, composant.idProduit)).get();
-    if (produit?.suiviStock === 1) {
-      enregistrerMouvement(db, {
-        idProduit: composant.idProduit,
-        siteId: params.siteId,
-        typeMouvement: "RETOUR_CLIENT",
-        quantite: composant.quantite * params.quantiteKits,
-        utilisateurId: params.userId,
-      });
-    }
+  for (const { modele, article, quantite } of piecesDuKit(db, params.idKit, params.siteId)) {
+    if ((article ?? modele).suiviStock !== 1) continue;
+    // article renommé ou jamais tenu ici : le matériel revient quand même dans la boutique qui avait vendu, sur une fiche reprise
+    const cible = article ?? creerArticleDansBoutique(db, modele, params.siteId);
+    enregistrerMouvement(db, {
+      idProduit: cible.idProduit,
+      siteId: params.siteId,
+      typeMouvement: "RETOUR_CLIENT",
+      quantite: quantite * params.quantiteKits,
+      utilisateurId: params.userId,
+    });
   }
 }
 

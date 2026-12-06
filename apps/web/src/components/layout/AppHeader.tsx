@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound, LogOut, Store } from "lucide-react";
 import { peutAccederVue, type RoleUtilisateur, type VueApplication } from "@mboapilot/shared";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
@@ -66,9 +66,19 @@ export function AppHeader({ vueActive, onNaviguer, children }: Props) {
 
       {children}
 
-      <div className="ml-auto flex items-center gap-3 text-sm text-muted-foreground">
-        <span>
-          {utilisateur.prenom} {utilisateur.nom} · {LIBELLES_ROLES[utilisateur.role] ?? utilisateur.role}
+      <div className="ml-auto flex min-w-0 items-center gap-3 text-sm text-muted-foreground">
+        {/* sur un écran étroit, la boutique et le nom passent sur deux lignes ; les boutons restent à côté */}
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 text-right">
+          {utilisateur.boutique && (
+            <span className="flex items-center gap-1.5 font-medium text-foreground">
+              <Store className="size-4 shrink-0" aria-hidden="true" />
+              <span className="sr-only">Boutique : </span>
+              <span className="max-w-48 truncate" title={utilisateur.boutique}>{utilisateur.boutique}</span>
+            </span>
+          )}
+          <span>
+            {utilisateur.prenom} {utilisateur.nom} · {LIBELLES_ROLES[utilisateur.role] ?? utilisateur.role}
+          </span>
         </span>
         {/* en démo, les comptes sont partagés : le serveur refuse le changement de mot de passe, le bouton n'est donc pas proposé */}
         {!demo?.actif && (

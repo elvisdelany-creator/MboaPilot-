@@ -131,10 +131,19 @@ const COLONNES_SANS_HASH = {
   dateCreation: schema.utilisateur.dateCreation,
 };
 
-// 8.7 : comptes du site, actifs et inactifs (une désactivation reste
-// consultable — ce n'est pas une suppression), jamais le hash du mot de passe
+// 8.7, 2.5.2 : comptes de toutes les boutiques de l'entreprise, ceux de la boutique de l'appelant d'abord, actifs et inactifs (une
+// désactivation reste consultable — ce n'est pas une suppression), jamais le hash du mot de passe. Un compte qu'on ne voit pas ne se
+// désactive pas et son mot de passe ne se change pas.
 export function listerUtilisateurs(db: Db, siteId: number) {
-  return db.select(COLONNES_SANS_HASH).from(schema.utilisateur).where(eq(schema.utilisateur.siteId, siteId)).all();
+  const appelant = db.select().from(schema.site).where(eq(schema.site.idSite, siteId)).get();
+  if (!appelant) return [];
+  return db
+    .select({ ...COLONNES_SANS_HASH, nomSite: schema.site.nom, siteActif: schema.site.actif })
+    .from(schema.utilisateur)
+    .innerJoin(schema.site, eq(schema.site.idSite, schema.utilisateur.siteId))
+    .where(eq(schema.site.idEntreprise, appelant.idEntreprise))
+    .orderBy(sql`${schema.utilisateur.siteId} <> ${siteId}`, schema.site.nom, schema.utilisateur.idUser)
+    .all();
 }
 
 export interface ModifierUtilisateurInput {

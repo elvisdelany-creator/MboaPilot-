@@ -204,10 +204,6 @@ export function CatalogueTab() {
     }
   }
 
-  function libelleProduit(idProduit: number) {
-    return produits.find((p) => p.idProduit === idProduit)?.libelle ?? `Produit n° ${idProduit}`;
-  }
-
   const toutesLesFormules = familles.flatMap((f) => (formulesParFamille[f.idFamille] ?? []).map((fo) => ({ ...fo, familleLibelle: f.libelle })));
 
   async function lierOption(idOption: number) {
@@ -418,7 +414,7 @@ export function CatalogueTab() {
 
                         <div className="space-y-1.5 border-t border-border pt-2">
                           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            Composition (produits décrémentés à la vente)
+                            Composition (retirée du stock de la boutique qui vend)
                           </p>
                           {(composantsParKit[k.idKit] ?? []).length === 0 && (
                             <p className="text-xs text-muted-foreground">Aucun composant.</p>
@@ -426,7 +422,8 @@ export function CatalogueTab() {
                           {(composantsParKit[k.idKit] ?? []).map((c) => (
                             <div key={c.idProduit} className="flex items-center justify-between text-xs text-muted-foreground">
                               <span>
-                                {libelleProduit(c.idProduit)} — qté {c.quantite}
+                                {c.libelle} — qté {c.quantite}
+                                {c.manqueIci && <span className="text-destructive"> · absent de cette boutique : le kit ne s'y vend pas</span>}
                               </span>
                               <Button
                                 variant="ghost"

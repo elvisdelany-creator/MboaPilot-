@@ -52,12 +52,15 @@ export function EmettreAvoirDialog({ facture, onFerme, onSucces }: Props) {
   const [remboursement, setRemboursement] = useState<ModeRemboursement>("AUCUN");
   const [enCours, setEnCours] = useState(false);
 
+  const [resilier, setResilier] = useState(false);
+
   useEffect(() => {
     if (!facture) {
       setLignes([]);
       setSelection({});
       setRestituerStock(false);
       setRemboursement("AUCUN");
+      setResilier(false);
       return;
     }
     chargerLignesFacture(token, facture.idFacture)
@@ -87,6 +90,11 @@ export function EmettreAvoirDialog({ facture, onFerme, onSucces }: Props) {
     return somme + montantAvoirLigne({ ...ligne, quantiteDejaCreditee }, quantite);
   }, 0);
 
+  // l'avoir reprend tout ce qui reste d'une vente qui a ouvert un abonnement : celui-ci reste actif tant qu'on ne le résilie pas. Une
+  // correction partielle (prix, article rendu seul) ne pose pas la question
+  const abonnementRecrute = lignes[0]?.abonnementRecrute ?? null;
+  const proposeResiliation = abonnementRecrute !== null && lignesSelectionnees.length > 0 && lignes.every((l) => (selection[l.idLigne] ?? 0) === l.quantiteDisponible);
+
   async function confirmer() {
     if (!facture || lignesSelectionnees.length === 0) return;
     setEnCours(true);
@@ -96,12 +104,11 @@ export function EmettreAvoirDialog({ facture, onFerme, onSucces }: Props) {
         restituerStock,
         userId: utilisateur.idUser,
         ...(remboursement !== "AUCUN" && { remboursement: { mode: remboursement } }),
+        ...(proposeResiliation && resilier && { resilierAbonnement: true }),
       });
-      toast.success(
-        resultat.montantRembourse > 0
-          ? `Avoir émis : ${formateurFcfa.format(resultat.montantTotal)} FCFA, dont ${formateurFcfa.format(resultat.montantRembourse)} FCFA remboursés.`
-          : `Avoir émis : ${formateurFcfa.format(resultat.montantTotal)} FCFA.`
-      );
+      const rembourse = resultat.montantRembourse > 0 ? `, dont ${formateurFcfa.format(resultat.montantRembourse)} FCFA remboursés` : "";
+      const resilie = resultat.abonnementResilie !== null ? ` Abonnement n° ${resultat.abonnementResilie} résilié${resultat.commissionAnnulee ? ", commission CANAL+ annulée" : ""}.` : "";
+      toast.success(`Avoir émis : ${formateurFcfa.format(resultat.montantTotal)} FCFA${rembourse}.${resilie}`);
       onSucces();
     } catch (erreur) {
       if (erreur instanceof ErreurAuthentification) {
@@ -193,6 +200,21 @@ export function EmettreAvoirDialog({ facture, onFerme, onSucces }: Props) {
             Un remboursement s'enregistre avec l'avoir et se déduit de la caisse du jour. Sans remboursement, la facture reste à rembourser.
           </p>
         </div>
+
+        {proposeResiliation && (
+          <div role="status" className="space-y-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-card-foreground">
+            <p>
+              Cet avoir reprend toute la vente, mais l'abonnement n° {abonnementRecrute} reste actif et son numéro de série reste pris.
+              {lignes[0]?.commissionEnCours && " La commission CANAL+ de ce recrutement reste due tant que l'abonnement n'est pas résilié."}
+            </p>
+            <div className="flex items-center gap-2">
+              <Checkbox id="avoir-resilier" checked={resilier} onCheckedChange={(v) => setResilier(v === true)} />
+              <Label htmlFor="avoir-resilier" className="font-normal text-card-foreground">
+                Résilier aussi l'abonnement (définitif)
+              </Label>
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 p-3 text-sm font-semibold">
           <span>Montant de l'avoir</span>

@@ -12,7 +12,9 @@ export function validerFacture(db: Db, idFacture: number): void {
   // 6.2, 6.6 : recrutement dont le paiement était différé — la commission calculée alors devient un vrai suivi, la vente s'étant concrétisée
   const enAttente = db.select().from(schema.commissionCanalplusEnAttente).where(eq(schema.commissionCanalplusEnAttente.idFacture, idFacture)).get();
   if (enAttente) {
-    creerSuiviCommissionCanalplus(db, {
+    // résilié avant d'avoir payé : l'encaissement tardif solde la dette, il n'ouvre pas de commission
+    const resilie = db.select().from(schema.abonnement).where(eq(schema.abonnement.numeroAbonnement, enAttente.numeroAbonnement)).get()?.statut === "RESILIE";
+    if (!resilie) creerSuiviCommissionCanalplus(db, {
       numeroAbonnement: enAttente.numeroAbonnement,
       vendeurId: enAttente.vendeurId,
       apporteurId: enAttente.apporteurId ?? undefined,

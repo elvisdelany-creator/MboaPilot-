@@ -91,7 +91,9 @@ function natureDeLaVente(db: Db, facture: Facture): Nature | null {
     .where(and(eq(schema.ligneVente.numeroAbonnement, numeroAbonnement), ne(schema.ligneVente.idFacture, facture.idFacture), isNull(schema.facture.annuleeLe)))
     .get();
   if (autresLignes) return null;
-  if (db.select().from(schema.historiqueAbonnement).where(eq(schema.historiqueAbonnement.numeroAbonnement, numeroAbonnement)).get()) return null;
+  // la résiliation n'est pas une opération vendue : un recrutement jamais payé puis résilié s'annule, sinon il fallait l'encaisser
+  const historique = db.select().from(schema.historiqueAbonnement).where(eq(schema.historiqueAbonnement.numeroAbonnement, numeroAbonnement)).all();
+  if (historique.some((h) => !(h.typeChangement === "STATUT" && h.valeurApres === "RESILIE"))) return null;
   // une commission suspendue (recrutement redevenu impayé) disparaît avec la vente ; une commission active interdit l'annulation
   if (db.select().from(schema.suiviCommissionCanalplus).where(and(eq(schema.suiviCommissionCanalplus.numeroAbonnement, numeroAbonnement), eq(schema.suiviCommissionCanalplus.suspendue, 0))).get()) return null;
   return { type: "ABONNEMENT", numeroAbonnement };
@@ -132,6 +134,7 @@ export function annulerFactureEnAttente(db: Db, params: AnnulerFactureEnAttenteP
     const materiels = abonnement ? db.select().from(schema.materielAbonne).where(eq(schema.materielAbonne.numeroAbonnement, abonnement.numeroAbonnement)).all() : [];
     const commissionEnAttente = db.select().from(schema.commissionCanalplusEnAttente).where(eq(schema.commissionCanalplusEnAttente.idFacture, facture.idFacture)).get();
     const commissionsSuspendues = abonnement ? db.select().from(schema.suiviCommissionCanalplus).where(eq(schema.suiviCommissionCanalplus.numeroAbonnement, abonnement.numeroAbonnement)).all() : [];
+    const historique = abonnement ? db.select().from(schema.historiqueAbonnement).where(eq(schema.historiqueAbonnement.numeroAbonnement, abonnement.numeroAbonnement)).all() : [];
     const conservee = aUnPasse(db, facture.idFacture);
     const details = operation ? (JSON.parse(operation.details) as DetailsOperationEnAttente) : undefined;
 
@@ -141,7 +144,7 @@ export function annulerFactureEnAttente(db: Db, params: AnnulerFactureEnAttenteP
         action: "SUPPRESSION",
         tableCible: "facture",
         idCible: String(facture.idFacture),
-        valeurAvant: JSON.stringify({ ...facture, lignes, transactionsMobileMoney: transactions, abonnement, materiels, commissionEnAttente, commissionsSuspendues, operation: operation && { type: operation.type, numeroAbonnement: operation.numeroAbonnement, ...details } }),
+        valeurAvant: JSON.stringify({ ...facture, lignes, transactionsMobileMoney: transactions, abonnement, materiels, commissionEnAttente, commissionsSuspendues, historique, operation: operation && { type: operation.type, numeroAbonnement: operation.numeroAbonnement, ...details } }),
       })
       .run();
 
@@ -172,6 +175,7 @@ export function annulerFactureEnAttente(db: Db, params: AnnulerFactureEnAttenteP
       db.update(schema.ligneVente).set({ numeroAbonnement: null }).where(eq(schema.ligneVente.numeroAbonnement, abonnement.numeroAbonnement)).run();
       db.delete(schema.suiviCommissionCanalplus).where(eq(schema.suiviCommissionCanalplus.numeroAbonnement, abonnement.numeroAbonnement)).run();
       db.delete(schema.materielAbonne).where(eq(schema.materielAbonne.numeroAbonnement, abonnement.numeroAbonnement)).run();
+      db.delete(schema.historiqueAbonnement).where(eq(schema.historiqueAbonnement.numeroAbonnement, abonnement.numeroAbonnement)).run();
       db.delete(schema.alerteEcheance).where(eq(schema.alerteEcheance.numeroAbonnement, abonnement.numeroAbonnement)).run();
       db.delete(schema.abonnement).where(eq(schema.abonnement.numeroAbonnement, abonnement.numeroAbonnement)).run();
     }

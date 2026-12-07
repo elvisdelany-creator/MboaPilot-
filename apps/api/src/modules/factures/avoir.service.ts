@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { montantAvoirLigne } from "@mboapilot/shared";
+import { jourDouala, montantAvoirLigne } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { enregistrerMouvement } from "../stock/stock.repository.js";
@@ -7,6 +7,8 @@ import { restituerComposantsKit } from "../stock/stock.service.js";
 import { verifierEntier } from "../../lib/validation.js";
 import { creerPaiement } from "./paiement.repository.js";
 import { libelleLigneVente } from "./libelle-ligne.js";
+import { abonnementsRecrutesPar } from "./validation-facture.js";
+import { resilierAbonnement } from "../abonnements/resiliation.service.js";
 
 export interface LigneAvoirInput {
   idLigneOrigine: number;
@@ -28,6 +30,8 @@ export interface CreerAvoirParams {
   restituerStock: boolean;
   userId: number;
   remboursement?: RemboursementAvoirInput;
+  // résilie, avec l'avoir, l'abonnement que la vente corrigée avait ouvert : sans cette demande, l'abonnement et sa commission restent
+  resilierAbonnement?: boolean;
 }
 
 export interface AvoirResultat {
@@ -35,14 +39,16 @@ export interface AvoirResultat {
   montantTotal: number; // négatif
   montantTaxe: number; // négatif
   montantRembourse: number; // 0 si aucun remboursement n'a été enregistré avec l'avoir
+  abonnementResilie: number | null;
+  commissionAnnulee: boolean;
 }
 
 // 6.4, 💡 Conseil d'architecte : correction d'une facture VALIDEE par un avoir
 // tracé plutôt qu'une modification directe. Restitution au stock optionnelle
 // (une correction tarifaire ne restitue pas un article détérioré) — voir
-// enregistrerMouvement / RETOUR_CLIENT. N'ajuste jamais le suivi de
-// commission CANAL+ (6.2) ni le cycle de vie de l'abonnement : l'avoir est
-// une correction comptable, pas une résiliation.
+// enregistrerMouvement / RETOUR_CLIENT. L'avoir est une correction comptable,
+// pas une résiliation : il ne touche à l'abonnement et à sa commission CANAL+
+// (6.2) que si la résiliation est expressément demandée avec lui.
 export function creerAvoir(db: Db, params: CreerAvoirParams): AvoirResultat {
   // atomique : un échec à la restitution de stock laissait une facture d'avoir (et ses lignes) sans mouvement de stock
   return db.transaction(() => creerAvoirSansTransaction(db, params));
@@ -75,6 +81,7 @@ function creerAvoirSansTransaction(db: Db, params: CreerAvoirParams): AvoirResul
   if (origine.statut !== "VALIDEE") throw new Error("Seule une facture VALIDEE peut faire l'objet d'un avoir");
   if (!Array.isArray(params.lignes) || params.lignes.length === 0) throw new Error("Un avoir doit comporter au moins une ligne");
 
+  const citees = new Set<number>();
   const lignesAvoir = params.lignes.map((ligneInput) => {
     verifierEntier(ligneInput?.quantite, "La quantité à créditer", { min: 1, requis: true, nullable: false, message: "La quantité à créditer doit être positive" });
 
@@ -82,6 +89,11 @@ function creerAvoirSansTransaction(db: Db, params: CreerAvoirParams): AvoirResul
     if (!ligneOrigine || ligneOrigine.idFacture !== origine.idFacture) {
       throw new Error(`Ligne ${ligneInput.idLigneOrigine} introuvable sur la facture ${origine.idFacture}`);
     }
+    // la disponibilité se juge sur les avoirs déjà enregistrés : la même ligne citée deux fois passait deux fois
+    if (citees.has(ligneOrigine.idLigne)) {
+      throw new Error(`« ${libelleLigne(db, ligneOrigine)} » est citée deux fois : indiquez une seule fois la quantité à créditer`);
+    }
+    citees.add(ligneOrigine.idLigne);
 
     const deja = dejaCrediteLigne(db, ligneOrigine.idLigne);
     const disponible = ligneOrigine.quantite - deja.quantite;
@@ -168,7 +180,25 @@ function creerAvoirSansTransaction(db: Db, params: CreerAvoirParams): AvoirResul
 
   const montantRembourse = params.remboursement ? enregistrerRemboursement(db, origine, montantTotal, params) : 0;
 
-  return { idFactureAvoir: factureAvoir.idFacture, montantTotal, montantTaxe, montantRembourse };
+  let abonnementResilie: number | null = null;
+  let commissionAnnulee = false;
+  if (params.resilierAbonnement) {
+    const numeroAbonnement = abonnementActifOuvertPar(db, origine.idFacture);
+    if (numeroAbonnement === null) throw new Error("Cette vente n'a ouvert aucun abonnement actif : il n'y a rien à résilier");
+    const resiliation = resilierAbonnement(db, { numeroAbonnement, userId: params.userId, aujourdHui: jourDouala(), motif: `vente corrigée par l'avoir n° ${factureAvoir.idFacture}` });
+    abonnementResilie = numeroAbonnement;
+    commissionAnnulee = resiliation.commissionAnnulee;
+  }
+
+  return { idFactureAvoir: factureAvoir.idFacture, montantTotal, montantTaxe, montantRembourse, abonnementResilie, commissionAnnulee };
+}
+
+// l'abonnement dont cette vente est le recrutement, s'il est encore actif
+function abonnementActifOuvertPar(db: Db, idFacture: number): number | null {
+  const actif = abonnementsRecrutesPar(db, idFacture).find(
+    (numero) => db.select().from(schema.abonnement).where(eq(schema.abonnement.numeroAbonnement, numero)).get()?.statut === "ACTIF",
+  );
+  return actif ?? null;
 }
 
 // Le remboursement est un paiement NÉGATIF sur la facture d'origine : il ramène son solde à 0 (le solde négatif d'une
@@ -229,11 +259,21 @@ export function listerLignesFacture(db: Db, idFacture: number) {
     .leftJoin(schema.formule, eq(schema.ligneVente.idFormule, schema.formule.idFormule))
     .where(eq(schema.ligneVente.idFacture, idFacture))
     .all();
+  // et si la vente a ouvert un abonnement : la fenêtre d'avoir propose alors de le résilier, et dit si sa commission en dépend
+  const abonnementRecrute = abonnementActifOuvertPar(db, idFacture);
+  const commissionEnCours =
+    abonnementRecrute !== null &&
+    db
+      .select()
+      .from(schema.suiviCommissionCanalplus)
+      .where(and(eq(schema.suiviCommissionCanalplus.numeroAbonnement, abonnementRecrute), eq(schema.suiviCommissionCanalplus.statut, "EN_COURS")))
+      .all()
+      .some((s) => jourDouala() <= s.dateFinProbatoire);
   // la fenêtre d'avoir doit savoir ce qui a déjà été crédité (quantité, pour ne pas proposer ce que le serveur refusera ; montant, pour
   // annoncer exactement ce que l'avoir reprendra)
   return lignes.map((l) => {
     const deja = dejaCrediteLigne(db, l.idLigne);
     const libelle = libelleLigneVente({ produit: l.libelleProduit, kit: l.libelleKit, option: l.libelleOption, formule: l.libelleFormule });
-    return { ...l, libelle, quantiteDisponible: l.quantite - deja.quantite, montantDejaCredite: deja.montant };
+    return { ...l, libelle, quantiteDisponible: l.quantite - deja.quantite, montantDejaCredite: deja.montant, abonnementRecrute, commissionEnCours };
   });
 }

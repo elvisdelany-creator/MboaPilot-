@@ -64,6 +64,8 @@ function echangerMaterielSansTransaction(db: Db, params: EchangerMaterielParams)
     .where(eq(schema.abonnement.numeroAbonnement, params.numeroAbonnement))
     .get();
   if (!abonnement) throw new Error(`Abonnement ${params.numeroAbonnement} introuvable`);
+  // 4.3 : état terminal — un échange facturait le client et sortait un décodeur pour un abonnement qui n'existe plus
+  if (abonnement.statut === "RESILIE") throw new Error("Cet abonnement est résilié : son matériel ne s'échange plus, créez un nouvel abonnement pour ce client");
 
   const produit = db.select().from(schema.produit).where(eq(schema.produit.idProduit, params.idProduit)).get();
   if (!produit) throw new Error(`Produit ${params.idProduit} introuvable`);

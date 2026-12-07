@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { texteObligatoire } from "../../lib/champs-texte.js";
@@ -49,15 +49,21 @@ export function resilierAbonnement(db: Db, params: ResilierAbonnementParams): Re
     const suivis = db
       .select()
       .from(schema.suiviCommissionCanalplus)
-      .where(and(eq(schema.suiviCommissionCanalplus.numeroAbonnement, params.numeroAbonnement), eq(schema.suiviCommissionCanalplus.statut, "EN_COURS")))
+      .where(
+        and(
+          eq(schema.suiviCommissionCanalplus.numeroAbonnement, params.numeroAbonnement),
+          or(eq(schema.suiviCommissionCanalplus.statut, "EN_COURS"), eq(schema.suiviCommissionCanalplus.suspendue, 1)),
+        ),
+      )
       .all();
     for (const suivi of suivis) {
-      const duePendantLaProbation = params.aujourdHui <= suivi.dateFinProbatoire;
+      // commission suspendue : le recrutement est impayé, un client qui part sans avoir payé n'en ouvre aucune, quel que soit le délai
+      const perdue = suivi.suspendue === 1 || params.aujourdHui <= suivi.dateFinProbatoire;
       db.update(schema.suiviCommissionCanalplus)
-        .set({ statut: duePendantLaProbation ? "ANNULEE" : "CONFIRMEE" })
+        .set({ statut: perdue ? "ANNULEE" : "CONFIRMEE" })
         .where(eq(schema.suiviCommissionCanalplus.idSuivi, suivi.idSuivi))
         .run();
-      if (duePendantLaProbation) commissionAnnulee = true;
+      if (perdue) commissionAnnulee = true;
     }
 
     return { numeroAbonnement: params.numeroAbonnement, commissionAnnulee };

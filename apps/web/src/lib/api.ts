@@ -173,6 +173,9 @@ export interface LigneFacture {
   quantiteDisponible: number;
   // montant (positif) que ces avoirs ont déjà repris sur la ligne
   montantDejaCredite: number;
+  // abonnement actif que cette vente a ouvert (le même sur toutes ses lignes), et s'il porte une commission encore annulable
+  abonnementRecrute: number | null;
+  commissionEnCours: boolean;
   prixApplique: number;
   ligneOrigineId: number | null;
   // nom de ce qui a été vendu : article, kit, option, formule ou main-d'œuvre
@@ -192,12 +195,16 @@ export interface EmettreAvoirPayload {
   userId: number;
   // argent rendu au client avec l'avoir : un paiement négatif, déduit du théorique de la clôture de caisse
   remboursement?: { mode: "CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY"; montant?: number };
+  // résilie avec l'avoir l'abonnement que la vente avait ouvert
+  resilierAbonnement?: boolean;
 }
 
 export interface AvoirResultat {
   idFactureAvoir: number;
   montantTotal: number;
   montantRembourse: number;
+  abonnementResilie: number | null;
+  commissionAnnulee: boolean;
 }
 
 export async function emettreAvoirRequete(token: string, idFacture: number, payload: EmettreAvoirPayload): Promise<AvoirResultat> {

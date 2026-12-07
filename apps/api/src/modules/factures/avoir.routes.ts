@@ -53,7 +53,7 @@ export function registerAvoirRoutes(app: FastifyInstance, db: Db, guards: RouteG
     }
   );
 
-  app.post<{ Params: { idFacture: string }; Body: { lignes: LigneAvoirInput[]; restituerStock: boolean; userId: number; remboursement?: RemboursementAvoirInput } }>(
+  app.post<{ Params: { idFacture: string }; Body: { lignes: LigneAvoirInput[]; restituerStock: boolean; userId: number; remboursement?: RemboursementAvoirInput; resilierAbonnement?: boolean } }>(
     "/api/v1/factures/:idFacture/avoir",
     { preHandler: [guards.authRequis, guards.gestionAvoirs] },
     async (request, reply) => {
@@ -71,6 +71,7 @@ export function registerAvoirRoutes(app: FastifyInstance, db: Db, guards: RouteG
             restituerStock: request.body.restituerStock,
             userId: request.body.userId,
             remboursement: request.body.remboursement,
+            resilierAbonnement: request.body.resilierAbonnement === true,
           })
         );
       } catch (erreur) {

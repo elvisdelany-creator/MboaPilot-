@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { peutAccederVue, peutSuivreEcheances, vuesAccessibles, type RoleUtilisateur, type VueApplication } from "./acces-vues.js";
+import { peutAccederVue, peutAdministrerInstallation, peutSuivreEcheances, vuesAccessibles, type RoleUtilisateur, type VueApplication } from "./acces-vues.js";
 
 // 2.5.1 : matrice des rôles — l'interface ne propose que les écrans que l'API
 // autorise (mêmes rôles que les gardes exigerRole de apps/api/src/app.ts).
@@ -57,5 +57,13 @@ describe("peutSuivreEcheances (2.5.1 : abonnements à échéance et expirés, le
     ["PIRATE", false],
   ])("%s : %s", (role, attendu) => {
     expect(peutSuivreEcheances(role as RoleUtilisateur)).toBe(attendu);
+  });
+});
+
+// licence, sauvegardes : le serveur les réserve à l'Administrateur (gardes « admin ») ; constaté : le Gérant voyait les boutons et recevait « Rôle non autorisé »
+describe("peutAdministrerInstallation", () => {
+  it("réserve la prolongation de licence et l'export des données à l'Administrateur", () => {
+    const roles: RoleUtilisateur[] = ["ADMINISTRATEUR", "GERANT", "CAISSIER", "TECHNICIEN_SAV", "COMPTABLE", "APPORTEUR"];
+    expect(roles.filter(peutAdministrerInstallation)).toEqual(["ADMINISTRATEUR"]);
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { peutAdministrerInstallation, type RoleUtilisateur } from "@mboapilot/shared";
 import { appliquerCleLicenceRequete, chargerEtatLicence, ErreurAuthentification, prolongerLicenceRequete, type StatutLicence } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ function demain(): string {
 export function LicenceCard() {
   const { session, deconnecter } = useAuth();
   const token = session!.token;
+  const peutProlonger = peutAdministrerInstallation(session!.utilisateur.role as RoleUtilisateur);
 
   const [statut, setStatut] = useState<StatutLicence | null>(null);
   const [nouvelleDate, setNouvelleDate] = useState("");
@@ -73,13 +75,13 @@ export function LicenceCard() {
     <Card className="max-w-xl gap-4 p-4">
       <p className="text-sm text-muted-foreground">
         Abonnement MboaPilot — formule {LIBELLES_PALIER[statut.palier] ?? statut.palier}. Une fois l'échéance dépassée, l'application passe en lecture seule : rien n'est supprimé,
-        et vous pouvez la prolonger ici{statut.renouvellementParCle ? " avec la clé envoyée par votre éditeur" : ""}.
+        et {peutProlonger ? `vous pouvez la prolonger ici${statut.renouvellementParCle ? " avec la clé envoyée par votre éditeur" : ""}` : "seul un administrateur peut la prolonger"}.
       </p>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-heading text-lg font-semibold text-card-foreground">Échéance : {echeance}</span>
         <span className={jours < 0 ? "text-sm font-medium text-destructive" : "text-sm text-muted-foreground"}>{resume}</span>
       </div>
-      {statut.renouvellementParCle ? (
+      {!peutProlonger ? null : statut.renouvellementParCle ? (
         <>
           <div>
             <p className="text-sm font-medium text-card-foreground">Identifiant de cette installation</p>

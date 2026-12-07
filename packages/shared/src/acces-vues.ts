@@ -23,6 +23,11 @@ const ROLES_PAR_VUE: Record<VueApplication, readonly RoleUtilisateur[]> = {
 // abonnements à échéance et expirés : « lecture financière » (exigerRole « lectureFinanciere »), fermée au Technicien SAV et à l'Apporteur
 const ROLES_ECHEANCES: readonly RoleUtilisateur[] = ["ADMINISTRATEUR", "GERANT", "CAISSIER", "COMPTABLE"];
 
+// prolongation de la licence, export et liste des sauvegardes : gardes « admin » de l'API
+export function peutAdministrerInstallation(role: RoleUtilisateur): boolean {
+  return role === "ADMINISTRATEUR";
+}
+
 export function peutSuivreEcheances(role: RoleUtilisateur): boolean {
   return ROLES_ECHEANCES.includes(role);
 }

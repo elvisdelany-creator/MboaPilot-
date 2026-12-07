@@ -116,6 +116,11 @@ export function construireFicheApporteur(db: Db, idApporteur: number, siteId?: n
 
 export type MotifMasquage = "PLUSIEURS_BOUTIQUES" | "ROLE";
 
+// motif « ROLE » (rôles de vente) : l'apporteur seul. Ses clients, son chiffre d'affaires et ses commissions ne s'affichent sur aucun de leurs écrans
+export function ficheSansChiffres(apporteur: FicheApporteur["apporteur"]): FicheApporteur {
+  return { apporteur, abonnes: [], chiffreAffaires: 0, commissionsCanalplus: [], reglements: [], montantCommissionConfirmee: 0, montantCommissionRegle: 0, soldeCommissionDu: 0 };
+}
+
 // vrai quand tout ce qui concerne cet apporteur tient dans la boutique : aucune autre n'est ouverte, et aucune autre (même fermée) n'a de
 // client ni de commission de lui
 function toutTientDansLaBoutique(db: Db, siteId: number, idApporteur: number): boolean {

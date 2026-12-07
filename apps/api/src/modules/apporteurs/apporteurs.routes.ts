@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "../../db/types.js";
 import type { Guard, RouteGuards } from "../auth/auth.plugin.js";
 import { creerApporteur, listerApporteurs, modifierApporteur, type CreerApporteurInput, type ModifierApporteurInput } from "./apporteur.repository.js";
-import { construireFicheApporteur, enregistrerReglement, ficheVisibleParApporteur, perimetreFicheApporteur } from "./apporteur.service.js";
+import { construireFicheApporteur, enregistrerReglement, ficheSansChiffres, ficheVisibleParApporteur, perimetreFicheApporteur } from "./apporteur.service.js";
 import { envoyerErreur } from "../../lib/erreurs-api.js";
 import { exigerCorpsObjet } from "../../lib/validation.js";
 
@@ -64,6 +64,10 @@ export function registerApporteursRoutes(
         // 2.5.2 : voir perimetreFicheApporteur
         const { siteId, motifMasquage } = perimetreFicheApporteur(db, request.user, idApporteur);
         const fiche = construireFicheApporteur(db, idApporteur, siteId);
+        if (motifMasquage === "ROLE") {
+          reply.code(200).send({ ...ficheSansChiffres(fiche.apporteur), motifMasquage });
+          return;
+        }
         reply.code(200).send(request.user.role === "APPORTEUR" ? ficheVisibleParApporteur(fiche) : { ...fiche, motifMasquage });
       } catch (erreur) {
         envoyerErreur(reply, erreur);

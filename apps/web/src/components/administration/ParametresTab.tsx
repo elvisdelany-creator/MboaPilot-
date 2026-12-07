@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { erreurAdressePublique, erreurEmail, erreurSiteWeb, lireDateServeur, lireEntierSaisi, MESSAGE_FORME_TELEPHONE, telephoneValide } from "@mboapilot/shared";
+import { erreurAdressePublique, erreurEmail, erreurSiteWeb, lireDateServeur, lireEntierSaisi, MESSAGE_FORME_TELEPHONE, telephoneValide, peutAdministrerInstallation, type RoleUtilisateur } from "@mboapilot/shared";
 import { toast } from "sonner";
 import { Download, ImagePlus } from "lucide-react";
 import {
@@ -33,6 +33,7 @@ const formateurTaille = (octets: number) => `${(octets / 1024).toFixed(0)} Ko`;
 export function ParametresTab() {
   const { session, deconnecter } = useAuth();
   const token = session!.token;
+  const peutSauvegarder = peutAdministrerInstallation(session!.utilisateur.role as RoleUtilisateur);
 
   const [entreprise, setEntreprise] = useState<InfosEntreprise["entreprise"] | null>(null);
   const [imprimanteHote, setImprimanteHote] = useState("");
@@ -146,7 +147,9 @@ export function ParametresTab() {
       .catch(() => setSauvegardes([]));
   }
 
-  useEffect(rechargerSauvegardes, [token]);
+  useEffect(() => {
+    if (peutSauvegarder) rechargerSauvegardes();
+  }, [token, peutSauvegarder]);
 
   // 2.6 : « Exporter mes données » — sauvegarde à la demande, téléchargée immédiatement
   async function exporterDonnees() {
@@ -698,32 +701,41 @@ export function ParametresTab() {
 
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sauvegarde et export des données</p>
       <Card className="max-w-xl gap-4 p-4">
-        <p className="text-sm text-muted-foreground">
-          Une sauvegarde automatique du fichier de données est effectuée chaque jour (conservation glissante sur 30 jours). Le bouton
-          ci-dessous déclenche une sauvegarde immédiate et la télécharge.
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Le fichier ne contient ni la clé de chiffrement (<code>.encryption-key</code>), ni les photos SAV, ni le logo : copiez aussi le
-          dossier de données en entier sur un support externe, sinon les identifiants des comptes streaming seront illisibles après une
-          restauration sur un autre poste.
-        </p>
-        <Button variant="outline" className="w-fit cursor-pointer gap-2" disabled={exportEnCours} onClick={exporterDonnees}>
-          <Download className="size-4" />
-          {exportEnCours ? "Export en cours…" : "Exporter mes données"}
-        </Button>
+        {peutSauvegarder ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Une sauvegarde automatique du fichier de données est effectuée chaque jour (conservation glissante sur 30 jours). Le bouton
+              ci-dessous déclenche une sauvegarde immédiate et la télécharge.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Le fichier ne contient ni la clé de chiffrement (<code>.encryption-key</code>), ni les photos SAV, ni le logo : copiez aussi le
+              dossier de données en entier sur un support externe, sinon les identifiants des comptes streaming seront illisibles après une
+              restauration sur un autre poste.
+            </p>
+            <Button variant="outline" className="w-fit cursor-pointer gap-2" disabled={exportEnCours} onClick={exporterDonnees}>
+              <Download className="size-4" />
+              {exportEnCours ? "Export en cours…" : "Exporter mes données"}
+            </Button>
 
-        {sauvegardes.length > 0 && (
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sauvegardes récentes</p>
-            <ul className="space-y-1 text-sm text-muted-foreground">
-              {sauvegardes.slice(0, 5).map((s) => (
-                <li key={s.nomFichier} className="flex items-center justify-between gap-3">
-                  <span>{formateurDateHeure.format(lireDateServeur(s.dateCreation))}</span>
-                  <span className="tabular-nums">{formateurTaille(s.tailleOctets)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+            {sauvegardes.length > 0 && (
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sauvegardes récentes</p>
+                <ul className="space-y-1 text-sm text-muted-foreground">
+                  {sauvegardes.slice(0, 5).map((s) => (
+                    <li key={s.nomFichier} className="flex items-center justify-between gap-3">
+                      <span>{formateurDateHeure.format(lireDateServeur(s.dateCreation))}</span>
+                      <span className="tabular-nums">{formateurTaille(s.tailleOctets)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Une sauvegarde automatique du fichier de données est effectuée chaque jour (conservation glissante sur 30 jours). Seul un
+            administrateur peut l'exporter ou consulter la liste des sauvegardes.
+          </p>
         )}
       </Card>
     </div>

@@ -55,6 +55,7 @@ import { EmettreAvoirDialog } from "./EmettreAvoirDialog";
 import { EncaisserSoldeDialog } from "./EncaisserSoldeDialog";
 import { AnnulerPaiementDialog } from "./AnnulerPaiementDialog";
 import { ResilierAbonnementDialog } from "./ResilierAbonnementDialog";
+import { NumeroDecodeurDialog, type DecodeurCible } from "./NumeroDecodeurDialog";
 import { RembourserDialog, type RemboursementCible } from "./RembourserDialog";
 import { ReprendreAbonneDialog } from "./ReprendreAbonneDialog";
 import { ConfirmerRapprochementDialog } from "./ConfirmerRapprochementDialog";
@@ -129,6 +130,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
   // 11.3 : fiche à anonymiser (droit de suppression) — depuis l'en-tête de la fiche 360°
   const [anonymiserCible, setAnonymiserCible] = useState<Abonne | null>(null);
   const [echangeMaterielCible, setEchangeMaterielCible] = useState<number | null>(null);
+  const [decodeurCible, setDecodeurCible] = useState<DecodeurCible | null>(null);
   const [changerFormuleCible, setChangerFormuleCible] = useState<AbonnementAvecFormule | null>(null);
   // 4.3 : abonnement ACTIF à résilier (action manuelle, état terminal)
   const [resiliationCible, setResiliationCible] = useState<AbonnementAvecFormule | null>(null);
@@ -310,6 +312,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
 
   function onActionAbonnementReussie() {
     setEchangeMaterielCible(null);
+    setDecodeurCible(null);
     setChangerFormuleCible(null);
     setResiliationCible(null);
     if (idSelectionne !== null) rechargerFiche(idSelectionne);
@@ -483,6 +486,9 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                     {fiche.abonnements.map((a) => {
                       const materielActif = fiche.materiels.find((m) => m.numeroAbonnement === a.numeroAbonnement && m.statut === "ACTIF");
                       const formuleActuelle = trouverFormule(a.idFamille, a.idFormule);
+                      // un décodeur ne concerne que les familles qui se vendent avec du matériel (satellite)
+                      const aUnDecodeur = (catalogue.find((f) => f.idFamille === a.idFamille)?.kits.length ?? 0) > 0;
+                      const numeroDecodeur = fiche.materiels.find((m) => m.numeroAbonnement === a.numeroAbonnement && m.statut === "ACTIF" && m.typeMateriel === "DECODEUR")?.numeroSerie ?? "";
                       const derniereRelance = derniereRelanceWhatsApp(fiche, a.numeroAbonnement);
                       // le texte suit l'état réel de l'abonnement ce jour-là ; null pour un abonnement résilié
                       const relance = relanceAbonnement({
@@ -539,6 +545,12 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                                   <Button variant="outline" size="sm" className="cursor-pointer gap-1" onClick={() => setChangerFormuleCible(a)}>
                                     <ArrowUpCircle className="size-3.5" />
                                     Changer de formule
+                                  </Button>
+                                )}
+                                {aUnDecodeur && (numeroDecodeur === "" || peutEmettreAvoir) && (
+                                  <Button variant="outline" size="sm" className="cursor-pointer gap-1" onClick={() => setDecodeurCible({ numeroAbonnement: a.numeroAbonnement, numeroSerie: numeroDecodeur })}>
+                                    <Pencil className="size-3.5" />
+                                    {numeroDecodeur === "" ? "Saisir le n° décodeur" : "Corriger le n° décodeur"}
                                   </Button>
                                 )}
                                 {a.statut === "ACTIF" && (
@@ -932,6 +944,8 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
           if (idSelectionne !== null) rechargerFiche(idSelectionne);
         }}
       />
+
+      <NumeroDecodeurDialog cible={decodeurCible} onFerme={() => setDecodeurCible(null)} onSucces={onActionAbonnementReussie} />
 
       <EchangeMaterielDialog
         numeroAbonnement={echangeMaterielCible}

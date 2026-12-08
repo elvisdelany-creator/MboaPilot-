@@ -40,6 +40,7 @@ const OBJETS: Record<string, string> = {
   historique_abonnement: "Abonnement",
   historique_prix_produit: "Prix d'un article",
   sav_historique: "Dossier SAV",
+  materiel_abonne: "Matériel d'un abonné",
 };
 
 // valeurs techniques que la direction doit lire en français, par champ ; une valeur inconnue reste telle quelle
@@ -141,6 +142,7 @@ const CHAMPS: Record<string, string> = {
   formule: "Formule",
   options: "Options",
   numeroSerie: "N° de série",
+  numeroAbonnement: "N° d'abonnement",
   prixVente: "Prix de vente",
   coutRevient: "Coût de revient",
   type: "Type",

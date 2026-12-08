@@ -380,6 +380,9 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
     setRemise(0);
   }, [formuleSelectionnee?.idFormule, abonnementARenouveler]);
 
+  // recrutement sans kit dans une famille qui vend du matériel : le numéro du décodeur du client se saisit quand même
+  const decodeurDejaPossede =
+    !abonnementARenouveler && !kitSelectionne && formuleSelectionnee !== null && (familles.find((f) => f.idFamille === formuleSelectionnee.idFamille)?.kits.length ?? 0) > 0;
   const nombrePeriodes = formuleSelectionnee && duree?.cle === cleDuree(formuleSelectionnee, abonneSelectionne) ? duree.nombre : 1;
   const choisirDuree = (nombre: number) => formuleSelectionnee && setDuree({ cle: cleDuree(formuleSelectionnee, abonneSelectionne), nombre });
 
@@ -692,7 +695,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
             abonne: "idAbonne" in abonneSelectionne ? { idAbonne: abonneSelectionne.idAbonne } : abonneSelectionne,
             idFormule: formuleSelectionnee.idFormule,
             idKit: kitSelectionne?.idKit,
-            numeroSerie: kitSelectionne && numeroSerie.trim() ? numeroSerie.trim() : undefined,
+            numeroSerie: (kitSelectionne || decodeurDejaPossede) && numeroSerie.trim() ? numeroSerie.trim() : undefined,
             idsOptions: idsOptionsSelectionnees.length > 0 ? idsOptionsSelectionnees : undefined,
             montantEncaisse,
             totalAttendu: totalTicket,
@@ -850,6 +853,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
                 formuleSelectionnee={formuleSelectionnee}
                 kitSelectionne={kitSelectionne}
                 numeroSerie={numeroSerie}
+                decodeurDejaPossede={decodeurDejaPossede}
                 onChangerNumeroSerie={setNumeroSerie}
                 optionsCompatibles={optionsCompatibles}
                 idsOptionsSelectionnees={idsOptionsSelectionnees}

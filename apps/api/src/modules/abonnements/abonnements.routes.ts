@@ -13,6 +13,7 @@ import { changerFormule, type ChangerFormuleParams } from "./changement-formule.
 import { resilierAbonnement } from "./resiliation.service.js";
 import { reprendreAbonneExistant, type ReprendreAbonneParams } from "./reprise.service.js";
 import { listerAbonnementsParAbonne } from "./abonnement.repository.js";
+import { decodeurInstalle, definirNumeroDecodeur } from "./decodeur.service.js";
 import { envoyerErreur } from "../../lib/erreurs-api.js";
 
 const ERREUR_SITE_ABONNE = { erreur: "Cet abonné n'appartient pas à votre site" };
@@ -57,6 +58,32 @@ export function registerAbonnementsRoutes(app: FastifyInstance, db: Db, guards: 
       }
       try {
         reply.code(200).send(resilierAbonnement(db, { numeroAbonnement, userId: request.user.idUser, aujourdHui: jourDouala(), motif: request.body.motif }));
+      } catch (erreur) {
+        envoyerErreur(reply, erreur);
+      }
+    }
+  );
+
+  // n° du décodeur d'un abonnement : la caisse saisit celui qui manque ; corriger un numéro enregistré revient à l'encadrement, sinon un
+  // appareil remplacé passerait ici sans être facturé
+  app.post<{ Params: { numeroAbonnement: string }; Body: { numeroSerie: string } }>(
+    "/api/v1/abonnements/:numeroAbonnement/decodeur",
+    { preHandler: [guards.authRequis, guards.ventes] },
+    async (request, reply) => {
+      const numeroAbonnement = Number(request.params.numeroAbonnement);
+      if (abonnementAutreSite(db, request.user, numeroAbonnement)) {
+        reply.code(403).send(ERREUR_SITE_ABONNEMENT);
+        return;
+      }
+      const actuel = decodeurInstalle(db, numeroAbonnement)?.numeroSerie;
+      const encadrement = request.user.role === "ADMINISTRATEUR" || request.user.role === "GERANT";
+      const saisie = typeof request.body.numeroSerie === "string" ? request.body.numeroSerie.trim() : request.body.numeroSerie;
+      if (actuel && !encadrement && saisie !== actuel) {
+        reply.code(403).send({ erreur: "Un numéro est déjà enregistré : seul un gérant ou un administrateur peut le corriger" });
+        return;
+      }
+      try {
+        reply.code(200).send(definirNumeroDecodeur(db, { numeroAbonnement, numeroSerie: request.body.numeroSerie, userId: request.user.idUser }));
       } catch (erreur) {
         envoyerErreur(reply, erreur);
       }

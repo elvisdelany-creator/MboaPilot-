@@ -196,6 +196,13 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
       .run();
   }
 
+  // sans kit, le client a déjà son décodeur : son numéro s'enregistre quand même, sans sortie de stock
+  const serieDejaPossede = kitRow ? undefined : normaliserNumeroSerie(params.numeroSerie);
+  if (serieDejaPossede) {
+    exigerNumeroSerieLibre(db, serieDejaPossede, abonnement.numeroAbonnement);
+    db.insert(schema.materielAbonne).values({ numeroAbonnement: abonnement.numeroAbonnement, typeMateriel: "DECODEUR", numeroSerie: serieDejaPossede }).run();
+  }
+
   for (const o of optionsAppliquees) {
     db.insert(schema.ligneVente)
       .values({ idFacture: facture.idFacture, idOption: o.idOption, numeroAbonnement: abonnement.numeroAbonnement, quantite: nombrePeriodes, prixApplique: o.prixApplique })

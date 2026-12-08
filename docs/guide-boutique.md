@@ -134,7 +134,7 @@ A4) ou `docs/liste-de-controle.pdf`. Ouverture, journée, clôture, sauvegarde, 
 
 ### Ce que porte la facture, et vos promotions
 
-Le ticket et la facture indiquent le **numéro d'abonné**, le **numéro du décodeur** (et de la carte, s'il est enregistré) et l'**échéance de l'abonnement**. Un numéro de décodeur ne s'imprime que s'il a été saisi (au recrutement avec kit, à un échange de matériel ou à la reprise d'un abonné).
+Le ticket et la facture indiquent le **numéro d'abonné**, le **numéro du décodeur** (et de la carte, s'il est enregistré) et l'**échéance de l'abonnement**. Un numéro de décodeur ne s'imprime que s'il a été saisi : à la caisse au recrutement (avec un kit, ou pour un client qui a déjà son décodeur), à un échange de matériel, à la reprise d'un abonné, ou depuis la **fiche du client → Abonnements → Saisir le n° décodeur**. Un numéro déjà enregistré ne se corrige que par le gérant ou l'administrateur.
 
 Pour annoncer une publicité ou une promotion : **Administration → Paramètres → Publicité ou promotion**. Elle peut être un **texte**, une **image** (PNG ou JPEG, 2 Mo au plus), ou les deux. Indiquez un dernier jour d'affichage pour qu'elle disparaisse d'elle-même. L'impression directe sur imprimante réseau n'imprime que le texte ; pour l'image, utilisez le bouton « Imprimer » de l'écran.
 

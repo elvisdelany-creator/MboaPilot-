@@ -33,6 +33,8 @@ interface Props {
   kitSelectionne: CatalogueKit | null;
   // 3.2.2, 7.1 : numéro de série du matériel installé (décodeur) — pertinent
   // uniquement quand un kit est vendu, au recrutement
+  // recrutement sans kit dans une famille à matériel : le client a déjà son décodeur
+  decodeurDejaPossede: boolean;
   numeroSerie: string;
   onChangerNumeroSerie: (numeroSerie: string) => void;
   // 3.2.2, 5.4.2 : options complémentaires compatibles avec la formule
@@ -79,6 +81,7 @@ export function TicketPanel({
   formuleSelectionnee,
   kitSelectionne,
   numeroSerie,
+  decodeurDejaPossede,
   onChangerNumeroSerie,
   optionsCompatibles,
   idsOptionsSelectionnees,
@@ -238,16 +241,16 @@ export function TicketPanel({
         </ul>
 
         {/* 3.2.2, 7.1 : "Décodeur/carte d'accès effectivement installés (numéros de série)" */}
-        {kitSelectionne && (
+        {(kitSelectionne || decodeurDejaPossede) && (
           <div className="mt-3">
             <Label htmlFor="ticket-numero-serie" className="text-sm font-normal text-muted-foreground">
-              N° de série du matériel (optionnel)
+              {kitSelectionne ? "N° de série du matériel (optionnel)" : "N° du décodeur du client (optionnel, imprimé sur la facture)"}
             </Label>
             <Input
               id="ticket-numero-serie"
               value={numeroSerie}
               onChange={(e) => onChangerNumeroSerie(e.target.value)}
-              placeholder="Ex. SN-GLOBALZ-00123"
+              placeholder={kitSelectionne ? "Ex. SN-GLOBALZ-00123" : "Numéro inscrit sur son décodeur"}
               className="mt-1"
             />
           </div>

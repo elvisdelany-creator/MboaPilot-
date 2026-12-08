@@ -169,6 +169,16 @@ export async function chargerReperesFacture(token: string, idFacture: number): P
   return lireJson<ReperesFacture>(reponse);
 }
 
+// 3.2.2, 7.1 : saisie ou correction du numéro de décodeur d'un abonnement, sans vente
+export async function definirNumeroDecodeurRequete(token: string, numeroAbonnement: number, numeroSerie: string): Promise<{ numeroSerie: string }> {
+  const reponse = await appelerServeur(`${BASE}/abonnements/${numeroAbonnement}/decodeur`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headersAuth(token) },
+    body: JSON.stringify({ numeroSerie }),
+  });
+  return lireJson<{ numeroSerie: string }>(reponse);
+}
+
 // 6.4 : lignes d'une facture, pour choisir quoi créditer lors d'un avoir
 export interface LigneFacture {
   idLigne: number;

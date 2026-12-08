@@ -132,6 +132,12 @@ A4) ou `docs/liste-de-controle.pdf`. Ouverture, journée, clôture, sauvegarde, 
 
 À la caisse, au recrutement comme au réabonnement, choisissez le **nombre de mois payés** (1, 2, 3, 6, 12, ou tout autre jusqu'à 36). La formule et les options sont comptées autant de fois, le matériel du kit une seule, et l'échéance avance d'autant de périodes de 30 jours. La commission de recrutement reste celle d'un seul mois. Si le client passe ensuite à une formule supérieure, il paie l'écart pour chaque mois non terminé.
 
+### Ce que porte la facture, et vos promotions
+
+Le ticket et la facture indiquent le **numéro d'abonné**, le **numéro du décodeur** (et de la carte, s'il est enregistré) et l'**échéance de l'abonnement**. Un numéro de décodeur ne s'imprime que s'il a été saisi (au recrutement avec kit, à un échange de matériel ou à la reprise d'un abonné).
+
+Pour annoncer une publicité ou une promotion : **Administration → Paramètres → Publicité ou promotion**. Elle peut être un **texte**, une **image** (PNG ou JPEG, 2 Mo au plus), ou les deux. Indiquez un dernier jour d'affichage pour qu'elle disparaisse d'elle-même. L'impression directe sur imprimante réseau n'imprime que le texte ; pour l'image, utilisez le bouton « Imprimer » de l'écran.
+
 ### Corriger une vente, rembourser un client
 
 Réservé à l'administrateur et au gérant.

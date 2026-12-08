@@ -1,3 +1,4 @@
+import type { ReperesFacture } from "@mboapilot/shared";
 import type { EtatImprimable } from "@mboapilot/shared";
 import type {
   AbonnementExpire,
@@ -160,6 +161,12 @@ export interface RecuFactureServeur {
 export async function chargerRecuFacture(token: string, idFacture: number): Promise<RecuFactureServeur> {
   const reponse = await appelerServeur(`${BASE}/factures/${idFacture}/recu`, { headers: headersAuth(token) });
   return lireJson<RecuFactureServeur>(reponse);
+}
+
+// 6.7 : n° abonné, décodeur et échéance à imprimer sur la facture
+export async function chargerReperesFacture(token: string, idFacture: number): Promise<ReperesFacture> {
+  const reponse = await appelerServeur(`${BASE}/factures/${idFacture}/reperes`, { headers: headersAuth(token) });
+  return lireJson<ReperesFacture>(reponse);
 }
 
 // 6.4 : lignes d'une facture, pour choisir quoi créditer lors d'un avoir
@@ -1552,6 +1559,23 @@ export async function chargerUrlLogoEntreprise(token: string): Promise<string | 
   return URL.createObjectURL(await reponse.blob());
 }
 
+// image publicitaire des factures
+export async function televerserImagePromo(token: string, fichier: File): Promise<void> {
+  const corps = new FormData();
+  corps.append("file", fichier);
+  await lireJson(await appelerServeur(`${BASE}/entreprise/image-promo`, { method: "POST", headers: headersAuth(token), body: corps }));
+}
+
+export async function retirerImagePromoRequete(token: string): Promise<void> {
+  await lireJson(await appelerServeur(`${BASE}/entreprise/image-promo`, { method: "DELETE", headers: headersAuth(token) }));
+}
+
+export async function chargerUrlImagePromo(token: string): Promise<string | null> {
+  const reponse = await appelerServeur(`${BASE}/entreprise/image-promo`, { headers: headersAuth(token) });
+  if (!reponse.ok) return null;
+  return URL.createObjectURL(await reponse.blob());
+}
+
 // 6.1, 6.2, 4.4, 8.8 : taux de TVA (le cas échéant), mentions légales des
 // documents commerciaux, taux de commission vendeur par défaut et jalons d'alerte
 export async function modifierEntrepriseRequete(
@@ -1559,6 +1583,8 @@ export async function modifierEntrepriseRequete(
   payload: {
     tauxTva?: number | null;
     mentionsLegales?: string | null;
+    messagePromo?: string | null;
+    promoJusquau?: string | null;
     tauxCommissionVendeurDefaut?: number | null;
     jalonAlerteUrgent?: number;
     jalonAlerteModere?: number;

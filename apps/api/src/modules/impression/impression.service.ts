@@ -5,6 +5,8 @@ import { construireTicketEscPos, type TicketEscPosInput } from "./escpos.js";
 import type { FournisseurImpression } from "./fournisseur.js";
 import { texteObligatoire } from "../../lib/champs-texte.js";
 import { verifierEntier } from "../../lib/validation.js";
+import { jourDouala, lignesReperes, promoAAfficher } from "@mboapilot/shared";
+import { reperesFacture } from "../factures/reperes.service.js";
 
 const PORT_PAR_DEFAUT = 9100; // "RAW/JetDirect" — port standard des imprimantes réseau
 
@@ -79,6 +81,8 @@ export async function imprimerTicket(db: Db, fournisseur: FournisseurImpression,
 
   const donnees = construireTicketEscPos({
     ...params.ticket,
+    reperes: lignesReperes(reperesFacture(db, params.ticket.idFacture)),
+    promo: promoAAfficher(entreprise.messagePromo, entreprise.promoJusquau, jourDouala()),
     entreprise: { nom: entreprise.nom, devise: entreprise.devise, mentionsLegales: entreprise.mentionsLegales },
     site: { nom: site.nom, adresse: site.adresse, telephone: site.telephone, telephoneWhatsapp: site.telephoneWhatsapp, email: site.email, siteWeb: site.siteWeb },
   });

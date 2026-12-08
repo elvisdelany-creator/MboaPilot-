@@ -1,3 +1,4 @@
+import { jourDouala, MESSAGE_PROMO_MAX } from "@mboapilot/shared";
 import { useEffect, useRef, useState } from "react";
 import { erreurAdressePublique, erreurEmail, erreurSiteWeb, lireDateServeur, lireEntierSaisi, MESSAGE_FORME_TELEPHONE, telephoneValide, peutAdministrerInstallation, type RoleUtilisateur } from "@mboapilot/shared";
 import { toast } from "sonner";
@@ -12,6 +13,9 @@ import {
   modifierCoordonneesSiteRequete,
   modifierEntrepriseRequete,
   televerserLogoEntreprise,
+  chargerUrlImagePromo,
+  televerserImagePromo,
+  retirerImagePromoRequete,
   type Sauvegarde,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -48,6 +52,12 @@ export function ParametresTab() {
   const [enCoursCoordonnees, setEnCoursCoordonnees] = useState(false);
   const [tauxTva, setTauxTva] = useState("");
   const [mentionsLegales, setMentionsLegales] = useState("");
+  const [messagePromo, setMessagePromo] = useState("");
+  const [promoJusquau, setPromoJusquau] = useState("");
+  // l'image s'envoie et se retire aussitôt, sans recharger la fiche : le texte en cours de saisie n'est pas perdu
+  const [imagePromoUrl, setImagePromoUrl] = useState<string | null>(null);
+  const [imagePromoEnCours, setImagePromoEnCours] = useState(false);
+  const imagePromoRef = useRef<HTMLInputElement>(null);
   const [tauxCommission, setTauxCommission] = useState("");
   const [jalonUrgent, setJalonUrgent] = useState("1");
   const [jalonModere, setJalonModere] = useState("3");
@@ -92,6 +102,9 @@ export function ParametresTab() {
         setEntreprise(infos.entreprise);
         setTauxTva(infos.entreprise.tauxTva !== null ? String(infos.entreprise.tauxTva / 100) : "");
         setMentionsLegales(infos.entreprise.mentionsLegales ?? "");
+        setMessagePromo(infos.entreprise.messagePromo ?? "");
+        setPromoJusquau(infos.entreprise.promoJusquau ?? "");
+        if (infos.entreprise.imagePromo) chargerUrlImagePromo(token).then(setImagePromoUrl);
         setTauxCommission(infos.entreprise.tauxCommissionVendeurDefaut !== null ? String(infos.entreprise.tauxCommissionVendeurDefaut) : "");
         setJalonUrgent(String(infos.entreprise.jalonAlerteUrgent));
         setJalonModere(String(infos.entreprise.jalonAlerteModere));
@@ -124,6 +137,19 @@ export function ParametresTab() {
   }
 
   useEffect(rechargerLogo, [token, entreprise?.logoUrl]);
+
+  async function changerImagePromo(action: () => Promise<void>, reussite: string) {
+    setImagePromoEnCours(true);
+    try {
+      await action();
+      setImagePromoUrl(await chargerUrlImagePromo(token));
+      toast.success(reussite);
+    } catch (erreur) {
+      gererErreur(erreur, "Échec de la mise à jour de l'image.");
+    } finally {
+      setImagePromoEnCours(false);
+    }
+  }
 
   async function televerserLogo(e: React.ChangeEvent<HTMLInputElement>) {
     const fichier = e.target.files?.[0];
@@ -180,6 +206,8 @@ export function ParametresTab() {
       await modifierEntrepriseRequete(token, {
         tauxTva: tauxCentiemes,
         mentionsLegales: mentionsLegales.trim() || null,
+        messagePromo: messagePromo.trim() || null,
+        promoJusquau: promoJusquau || null,
         tauxCommissionVendeurDefaut: tauxCommissionPourMille,
       });
       toast.success("Paramètres enregistrés.");
@@ -440,6 +468,51 @@ export function ParametresTab() {
             rows={3}
             className="mt-1 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
           />
+        </div>
+        <div>
+          <Label htmlFor="parametres-promo">Publicité ou promotion sur les tickets et factures (facultatif)</Label>
+          <textarea
+            id="parametres-promo"
+            value={messagePromo}
+            onChange={(e) => setMessagePromo(e.target.value)}
+            maxLength={MESSAGE_PROMO_MAX}
+            placeholder="Ex. Fêtes de fin d'année : décodeur offert pour 6 mois payés"
+            rows={3}
+            aria-describedby="parametres-promo-aide"
+            className="mt-1 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          />
+          <p id="parametres-promo-aide" className="mt-1 text-xs text-muted-foreground">
+            {messagePromo.length} / {MESSAGE_PROMO_MAX} caractères. Les retours à la ligne sont conservés. Laisser vide pour ne rien imprimer.
+          </p>
+          <p className="mt-2 text-sm font-medium">Image publicitaire (facultative)</p>
+          {imagePromoUrl && <img src={imagePromoUrl} alt="Image publicitaire enregistrée" className="mt-1 max-h-40 max-w-full rounded-md border border-border object-contain" />}
+          <input
+            ref={imagePromoRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="hidden"
+            onChange={(e) => {
+              const fichier = e.target.files?.[0];
+              e.target.value = "";
+              if (fichier) void changerImagePromo(() => televerserImagePromo(token, fichier), "Image enregistrée.");
+            }}
+          />
+          <div className="mt-1 flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" className="cursor-pointer" disabled={imagePromoEnCours} onClick={() => imagePromoRef.current?.click()}>
+              {imagePromoEnCours ? "Envoi…" : imagePromoUrl ? "Changer l'image" : "Choisir une image"}
+            </Button>
+            {imagePromoUrl && (
+              <Button type="button" variant="link" size="sm" className="cursor-pointer" disabled={imagePromoEnCours} onClick={() => void changerImagePromo(() => retirerImagePromoRequete(token), "Image retirée.")}>
+                Retirer l'image
+              </Button>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            PNG ou JPEG, 2 Mo au plus. Une image large et peu haute, bien contrastée, sort le mieux. L'impression directe sur imprimante réseau n'imprime que le texte.
+          </p>
+          <Label htmlFor="parametres-promo-fin" className="mt-2 block">Dernier jour d'affichage (facultatif)</Label>
+          <Input id="parametres-promo-fin" type="date" value={promoJusquau} onChange={(e) => setPromoJusquau(e.target.value)} className="mt-1 w-48" />
+          {promoJusquau !== "" && promoJusquau < jourDouala() && <p className="mt-1 text-xs text-destructive">Cette date est passée : la promotion ne s'imprime plus.</p>}
         </div>
         <div>
           <Label htmlFor="parametres-commission">Taux de commission vendeur par défaut (‰, optionnel)</Label>

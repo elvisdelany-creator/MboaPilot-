@@ -1,10 +1,14 @@
+import { useEffect, useState } from "react";
 import { Printer, RotateCcw, X } from "lucide-react";
-import { construireUrlVerification, lignesContactBoutique, lireDateServeur } from "@mboapilot/shared";
+import { construireUrlVerification, jourDouala, lignesContactBoutique, lignesReperes, lireDateServeur, promoAAfficher } from "@mboapilot/shared";
+import { chargerReperesFacture } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { QrCode } from "@/components/ui/qr-code";
 import { cn } from "@/lib/utils";
 import { useFormatImpression } from "./format-impression";
+import { useImagePromo } from "./use-image-promo";
 import { FeuilleA5x2, SelecteurFormatImpression, type DocumentA5 } from "./impression-a5x2";
 import type { InfosEntreprise } from "@/lib/types";
 
@@ -69,6 +73,25 @@ const LIBELLE_MODE_PAIEMENT: Record<"CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MON
 // l'écran en attendant l'intégration matérielle.
 export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleVente, duplicata }: Props) {
   const [format, changerFormat] = useFormatImpression();
+  const token = useAuth().session!.token;
+  // n° abonné, décodeur et échéance viennent du serveur ; null tant qu'ils ne sont pas arrivés, pour ne pas imprimer une facture sans eux
+  const [reperes, setReperes] = useState<string[] | null>(null);
+  const imprimable = recu.statutFacture === "VALIDEE";
+  useEffect(() => {
+    setReperes(null);
+    if (!imprimable) return;
+    let abandon = false;
+    chargerReperesFacture(token, recu.idFacture)
+      .then((r) => !abandon && setReperes(lignesReperes(r, { duplicata: !!duplicata })))
+      // l'impression reste possible sans eux : la vente est faite, le client attend son ticket
+      .catch(() => !abandon && setReperes([]));
+    return () => {
+      abandon = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, recu.idFacture, imprimable]);
+  const imagePromo = useImagePromo(infosEntreprise);
+  const promo = promoAAfficher(infosEntreprise?.entreprise.messagePromo, infosEntreprise?.entreprise.promoJusquau, jourDouala());
   // un duplicata ne connaît pas la monnaie rendue (le paiement enregistré ne la dit pas) : il ne l'invente pas
   const monnaieRendue = !duplicata && recu.modePaiement === "CASH" ? Math.max(0, recu.montantEncaisse - recu.total) : 0;
   // un duplicata tient compte des avoirs et des remboursements intervenus depuis la vente : le serveur dit ce qui reste dû
@@ -114,6 +137,9 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
     date: `${duplicata ? "Vente du " : ""}${formateurDateHeure.format(lireDateServeur(recu.dateHeure))}`,
     client: recu.nomClient,
     operation: recu.numeroAbonnement !== null ? `${recu.operation} — abonnement n° ${recu.numeroAbonnement}` : recu.operation,
+    reperes: reperes ?? [],
+    promo,
+    imagePromo,
     bandeau: duplicata
       ? { titre: "DUPLICATA", detail: `Réimprimé le ${formateurDateHeure.format(lireDateServeur(duplicata.reimprimeLe))} — ne remplace pas l'original` }
       : undefined,
@@ -178,6 +204,9 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
         <p className="text-xs">{duplicata ? "Vente du " : ""}{formateurDateHeure.format(lireDateServeur(recu.dateHeure))}</p>
         {recu.nomClient && <p className="text-xs">Client : {recu.nomClient}</p>}
         <p className="text-xs">{recu.numeroAbonnement !== null ? `${recu.operation} — abonnement n° ${recu.numeroAbonnement}` : recu.operation}</p>
+        {reperes?.map((repere) => (
+          <p key={repere} className="text-xs font-medium">{repere}</p>
+        ))}
 
         <Separator />
 
@@ -258,6 +287,9 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
           </>
         )}
 
+        {imagePromo && <img src={imagePromo} alt="Promotion en cours" className="mx-auto max-h-40 w-full object-contain" />}
+        {promo && <p className="whitespace-pre-line break-words border border-foreground px-2 py-1.5 text-center text-xs font-semibold">{promo}</p>}
+
         <p className="text-center text-xs text-muted-foreground">{infosEntreprise?.entreprise.mentionsLegales || "Merci de votre confiance."}</p>
       </div>
 
@@ -268,7 +300,7 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
           {duplicata ? "Fermer" : "Nouvelle vente"}
         </Button>
         <SelecteurFormatImpression format={format} onChange={changerFormat} />
-        <Button className="cursor-pointer gap-2" onClick={() => window.print()}>
+        <Button className="cursor-pointer gap-2" disabled={reperes === null || imagePromo === undefined} onClick={() => window.print()}>
           <Printer className="size-4" />
           {duplicata ? "Imprimer le duplicata" : a5 ? "Imprimer la facture" : "Imprimer le ticket"}
         </Button>

@@ -6,6 +6,7 @@ import { siteAutorise } from "../auth/auth.plugin.js";
 import * as schema from "../../db/schema.js";
 import { creerAvoir, listerLignesFacture, type LigneAvoirInput, type RemboursementAvoirInput } from "./avoir.service.js";
 import { construireRecuFacture } from "./recu.service.js";
+import { reperesFacture } from "./reperes.service.js";
 import { listerARembourser, listerVentesSansClient, rembourserFacture, type RemboursementInput } from "./remboursement.service.js";
 import { encaisserSoldeFacture, type EncaisserSoldeParams } from "./paiement-complementaire.service.js";
 import { annulerPaiement } from "./annulation-paiement.service.js";
@@ -48,6 +49,25 @@ export function registerAvoirRoutes(app: FastifyInstance, db: Db, guards: RouteG
       }
       try {
         reply.code(200).send(construireRecuFacture(db, idFacture));
+      } catch (erreur) {
+        envoyerErreur(reply, erreur);
+      }
+    }
+  );
+
+  // 6.7 : n° abonné, décodeur et échéance à imprimer sur la facture — mêmes rôles que son reçu
+  app.get<{ Params: { idFacture: string } }>(
+    "/api/v1/factures/:idFacture/reperes",
+    { preHandler: [guards.authRequis, guards.ventes] },
+    async (request, reply) => {
+      const idFacture = Number(request.params.idFacture);
+      const facture = db.select().from(schema.facture).where(eq(schema.facture.idFacture, idFacture)).get();
+      if (facture && !siteAutorise(request.user, facture.siteId)) {
+        reply.code(403).send(ERREUR_SITE_FACTURE);
+        return;
+      }
+      try {
+        reply.code(200).send(reperesFacture(db, idFacture));
       } catch (erreur) {
         envoyerErreur(reply, erreur);
       }

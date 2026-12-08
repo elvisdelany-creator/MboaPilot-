@@ -1,3 +1,4 @@
+import { MESSAGE_PROMO_MAX } from "@mboapilot/shared";
 import { eq } from "drizzle-orm";
 import { erreurAdressePublique, JALONS_PAR_DEFAUT, normaliserAdressePublique, plafondRemiseCaissier, POLITIQUE_MDP_PAR_DEFAUT, type JalonsAlerte, type PolitiqueMotDePasse } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
@@ -13,6 +14,9 @@ export interface InfosEntreprise {
     logoUrl: string | null;
     tauxTva: number | null;
     mentionsLegales: string | null;
+    messagePromo: string | null;
+    promoJusquau: string | null;
+    imagePromo: string | null;
     tauxCommissionVendeurDefaut: number | null;
     jalonAlerteUrgent: number;
     jalonAlerteModere: number;
@@ -58,6 +62,9 @@ export function trouverInfosEntrepriseParSite(db: Db, siteId: number): InfosEntr
       logoUrl: entreprise.logoUrl,
       tauxTva: entreprise.tauxTva,
       mentionsLegales: entreprise.mentionsLegales,
+      messagePromo: entreprise.messagePromo,
+      promoJusquau: entreprise.promoJusquau,
+      imagePromo: entreprise.imagePromo,
       tauxCommissionVendeurDefaut: entreprise.tauxCommissionVendeurDefaut,
       jalonAlerteUrgent: entreprise.jalonAlerteUrgent,
       jalonAlerteModere: entreprise.jalonAlerteModere,
@@ -207,6 +214,8 @@ export function exigerRemiseAutorisee(db: Db, userId: number, remise: number, pr
 export interface ModifierEntrepriseInput {
   tauxTva?: number | null;
   mentionsLegales?: string | null;
+  messagePromo?: string | null;
+  promoJusquau?: string | null;
   tauxCommissionVendeurDefaut?: number | null;
   jalonAlerteUrgent?: number;
   jalonAlerteModere?: number;
@@ -226,6 +235,10 @@ export interface ModifierEntrepriseInput {
 // 6.1, 6.2, 4.4, 8.8 : paramétrage des taxes applicables (le cas échéant),
 // des mentions légales figurant sur les documents commerciaux (6.7), du
 // taux de commission vendeur par défaut et des jalons d'alerte d'échéance
+// « 2027-02-30 » passe le format mais n'existe pas
+const estUneDate = (valeur: unknown): boolean =>
+  typeof valeur === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valeur) && !Number.isNaN(Date.parse(valeur)) && new Date(valeur).toISOString().startsWith(valeur);
+
 export function modifierEntreprise(db: Db, idEntreprise: number, input: ModifierEntrepriseInput, acteurId: number | null = null) {
   const actuelle = db.select().from(schema.entreprise).where(eq(schema.entreprise.idEntreprise, idEntreprise)).get();
   if (!actuelle) return undefined;
@@ -255,6 +268,12 @@ export function modifierEntreprise(db: Db, idEntreprise: number, input: Modifier
   }
   if (input.mentionsLegales !== undefined && input.mentionsLegales !== null && typeof input.mentionsLegales !== "string") {
     throw new Error("Les mentions légales doivent être un texte");
+  }
+  if (input.messagePromo !== undefined && input.messagePromo !== null && (typeof input.messagePromo !== "string" || input.messagePromo.length > MESSAGE_PROMO_MAX)) {
+    throw new Error(`La promotion doit être un texte de ${MESSAGE_PROMO_MAX} caractères au plus`);
+  }
+  if (input.promoJusquau !== undefined && input.promoJusquau !== null && !estUneDate(input.promoJusquau)) {
+    throw new Error("La date de fin de la promotion est invalide");
   }
 
   const jalonAlerteUrgent = input.jalonAlerteUrgent ?? actuelle.jalonAlerteUrgent;
@@ -314,6 +333,8 @@ export function modifierEntreprise(db: Db, idEntreprise: number, input: Modifier
       .set({
         ...(input.tauxTva !== undefined && { tauxTva: input.tauxTva }),
         ...(input.mentionsLegales !== undefined && { mentionsLegales: input.mentionsLegales }),
+        ...(input.messagePromo !== undefined && { messagePromo: input.messagePromo?.trim() || null }),
+        ...(input.promoJusquau !== undefined && { promoJusquau: input.promoJusquau }),
         ...(input.tauxCommissionVendeurDefaut !== undefined && { tauxCommissionVendeurDefaut: input.tauxCommissionVendeurDefaut }),
         ...(input.jalonAlerteUrgent !== undefined && { jalonAlerteUrgent }),
         ...(input.jalonAlerteModere !== undefined && { jalonAlerteModere }),
@@ -347,6 +368,8 @@ export function modifierEntreprise(db: Db, idEntreprise: number, input: Modifier
 const CHAMPS_AUDITES_ENTREPRISE = [
   "tauxTva",
   "mentionsLegales",
+  "messagePromo",
+  "promoJusquau",
   "tauxCommissionVendeurDefaut",
   "jalonAlerteUrgent",
   "jalonAlerteModere",

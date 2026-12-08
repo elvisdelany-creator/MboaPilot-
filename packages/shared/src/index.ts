@@ -1,5 +1,6 @@
 export { calculerDateFin, type ModeDuree } from "./validite-abonnement.js";
 export { NOMBRE_PERIODES_MAX, periodesRestantes, libelleAvecDuree } from "./duree-vente.js";
+export { MESSAGE_PROMO_MAX, lignesReperes, promoAAfficher, promoEnCours, type ReperesFacture } from "./mentions-facture.js";
 export { evaluerExpiration, type StatutAbonnement } from "./statut-abonnement.js";
 export {
   classerUrgenceEcheance,

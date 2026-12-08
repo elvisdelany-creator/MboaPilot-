@@ -47,6 +47,9 @@ export interface DocumentA5 {
   date: string;
   client?: string;
   operation?: string;
+  reperes?: string[]; // n° abonné, décodeur, échéance
+  promo?: string | null; // publicité ou promotion en cours
+  imagePromo?: string | null; // la même en image, déjà résolue en URL locale
   bandeau?: { titre: string; detail?: string }; // DUPLICATA, PRO-FORMA : encadré bien visible sur chaque exemplaire
   lignes: LigneMontantA5[];
   detailsTotal?: LigneMontantA5[]; // total HT, dont TVA
@@ -119,10 +122,11 @@ function Exemplaire({ etiquette, infosEntreprise, logoUrl, document }: PropsFeui
         </div>
       )}
 
-      {(document.client || document.operation) && (
+      {(document.client || document.operation || (document.reperes?.length ?? 0) > 0) && (
         <div className="space-y-0.5">
           {document.client && <p>Client : <span className="font-medium">{document.client}</span></p>}
           {document.operation && <p>{document.operation}</p>}
+          {document.reperes?.map((repere) => <p key={repere} className="font-medium">{repere}</p>)}
         </div>
       )}
 
@@ -176,7 +180,15 @@ function Exemplaire({ etiquette, infosEntreprise, logoUrl, document }: PropsFeui
 
       {document.note && <p className="text-neutral-700">{document.note}</p>}
 
-      <footer className="mt-auto flex items-end justify-between gap-3 border-t border-neutral-300 pt-2">
+      {/* la promotion se tient au bas de l'exemplaire, juste au-dessus des mentions */}
+      {(document.promo || document.imagePromo) && (
+        <div className="mt-auto space-y-1.5">
+          {document.imagePromo && <img src={document.imagePromo} alt="Promotion en cours" className="mx-auto max-h-[45mm] w-full object-contain" />}
+          {document.promo && <p className="whitespace-pre-line break-words border border-neutral-900 px-2 py-1.5 text-center text-xs font-semibold">{document.promo}</p>}
+        </div>
+      )}
+
+      <footer className={cn("flex items-end justify-between gap-3 border-t border-neutral-300 pt-2", !document.promo && !document.imagePromo && "mt-auto")}>
         <p className="min-w-0 text-[10px] text-neutral-700">{document.mentions}</p>
         {document.qr && (
           <div className="flex shrink-0 flex-col items-center gap-0.5">

@@ -16,6 +16,9 @@ export interface TicketEscPosInput {
   modePaiement: "CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY";
   montantEncaisse: number;
   dateHeure: string;
+  // n° abonné, décodeur, échéance, et promotion en cours : lus par le serveur
+  reperes?: string[];
+  promo?: string | null;
 }
 
 const LIBELLE_MODE_PAIEMENT: Record<TicketEscPosInput["modePaiement"], string> = {
@@ -88,6 +91,7 @@ export function construireTicketEscPos(donnees: TicketEscPosInput): Buffer {
   morceaux.push(centrer(false), separateur());
   morceaux.push(ligne(formateurDateHeure.format(new Date(donnees.dateHeure))));
   morceaux.push(ligne(donnees.numeroAbonnement !== null ? `${donnees.operation} — abonnement n° ${donnees.numeroAbonnement}` : donnees.operation));
+  for (const repere of donnees.reperes ?? []) morceaux.push(ligne(repere));
   morceaux.push(separateur());
 
   for (const l of donnees.lignes) {
@@ -107,6 +111,10 @@ export function construireTicketEscPos(donnees: TicketEscPosInput): Buffer {
   if (soldeDu > 0) morceaux.push(ligne(`Solde restant dû  ${formateurFcfa.format(soldeDu)}`));
 
   morceaux.push(separateur(), centrer(true));
+  if (donnees.promo) {
+    // les retours à la ligne saisis sont gardés ; chaque ligne reste nettoyée des caractères de commande
+    morceaux.push(gras(true), ...donnees.promo.split(/\r?\n/).map((texte) => ligne(texte)), gras(false), separateur());
+  }
   morceaux.push(ligne(donnees.entreprise.mentionsLegales || "Merci de votre confiance."));
   morceaux.push(ligne(), ligne(), COUPER);
 

@@ -1,3 +1,5 @@
+import { useImagePromo } from "./use-image-promo";
+import { jourDouala, promoAAfficher } from "@mboapilot/shared";
 import { ArrowLeft, Printer } from "lucide-react";
 import { lignesContactBoutique } from "@mboapilot/shared";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,8 @@ export function FactureProFormaPrintable({ infosEntreprise, logoUrl, nomClient, 
   const [format, changerFormat] = useFormatImpression();
   const a5 = format === "A5X2";
   const devise = infosEntreprise?.entreprise.devise ?? "FCFA";
+  const imagePromo = useImagePromo(infosEntreprise);
+  const promo = promoAAfficher(infosEntreprise?.entreprise.messagePromo, infosEntreprise?.entreprise.promoJusquau, jourDouala());
   const AVERTISSEMENT =
     "Ce document est une estimation et ne constitue ni une facture, ni une preuve de paiement. Il n'engage l'entreprise que jusqu'à la date d'émission indiquée ci-dessus.";
   const documentA5: DocumentA5 = {
@@ -54,6 +58,8 @@ export function FactureProFormaPrintable({ infosEntreprise, logoUrl, nomClient, 
     total,
     devise,
     note: AVERTISSEMENT,
+    promo,
+    imagePromo,
     mentions: infosEntreprise?.entreprise.mentionsLegales ?? undefined,
   };
 
@@ -123,6 +129,9 @@ export function FactureProFormaPrintable({ infosEntreprise, logoUrl, nomClient, 
           Ce document est une estimation et ne constitue ni une facture, ni une preuve de paiement. Il n'engage l'entreprise que jusqu'à la
           date d'émission indiquée ci-dessus.
         </p>
+
+        {imagePromo && <img src={imagePromo} alt="Promotion en cours" className="mx-auto max-h-40 w-full object-contain" />}
+        {promo && <p className="whitespace-pre-line break-words border border-foreground px-2 py-1.5 text-center text-xs font-semibold">{promo}</p>}
 
         {infosEntreprise?.entreprise.mentionsLegales && (
           <p className="text-center text-xs text-muted-foreground">{infosEntreprise.entreprise.mentionsLegales}</p>

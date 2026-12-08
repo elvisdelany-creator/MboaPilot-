@@ -288,6 +288,13 @@
       "when": 1795966712833,
       "tag": "0040_ecritures_vente",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1796759916084,
+      "tag": "0041_promotion_facture",
+      "breakpoints": true
     }
   ]
 }

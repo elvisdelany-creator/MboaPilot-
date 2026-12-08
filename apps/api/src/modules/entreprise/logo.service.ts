@@ -52,6 +52,33 @@ export function enregistrerLogoEntreprise(db: Db, dossierLogos: string, input: E
   return db.update(schema.entreprise).set({ logoUrl: nomFichier }).where(eq(schema.entreprise.idEntreprise, input.idEntreprise)).returning().get();
 }
 
+// image publicitaire imprimée au bas des factures : mêmes contrôles que le logo, rangée dans le même dossier pour suivre les mêmes copies
+export function enregistrerImagePromo(db: Db, dossier: string, input: EnregistrerLogoInput) {
+  const typeDetecte = typeImageDetecte(input.contenu);
+  if (!typeDetecte) throw new Error("Le fichier n'est pas une image valide (PNG, JPEG, GIF ou WebP attendu)");
+  if (!existsSync(dossier)) mkdirSync(dossier, { recursive: true });
+
+  const nomFichier = `promo-${input.idEntreprise}.${EXTENSIONS_PAR_MIME[typeDetecte]}`;
+  const ancienne = db.select().from(schema.entreprise).where(eq(schema.entreprise.idEntreprise, input.idEntreprise)).get()?.imagePromo;
+  writeFileSync(join(dossier, nomFichier), input.contenu);
+  if (ancienne && ancienne !== nomFichier) supprimerFichier(join(dossier, ancienne));
+  return db.update(schema.entreprise).set({ imagePromo: nomFichier }).where(eq(schema.entreprise.idEntreprise, input.idEntreprise)).returning().get();
+}
+
+export function retirerImagePromo(db: Db, dossier: string, idEntreprise: number) {
+  const ancienne = db.select().from(schema.entreprise).where(eq(schema.entreprise.idEntreprise, idEntreprise)).get()?.imagePromo;
+  if (ancienne) supprimerFichier(join(dossier, ancienne));
+  return db.update(schema.entreprise).set({ imagePromo: null }).where(eq(schema.entreprise.idEntreprise, idEntreprise)).returning().get();
+}
+
+function supprimerFichier(chemin: string) {
+  try {
+    unlinkSync(chemin);
+  } catch {
+    // déjà absent : sans conséquence
+  }
+}
+
 export function resoudreTypeMimeLogo(nomFichier: string): string {
   const extension = extname(nomFichier).slice(1);
   return MIME_PAR_EXTENSION[extension] ?? "application/octet-stream";

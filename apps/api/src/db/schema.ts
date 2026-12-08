@@ -21,6 +21,11 @@ export const entreprise = sqliteTable("entreprise", {
   // par défaut, aucune obligation présumée pour l'utilisateur
   tauxTva: integer("taux_tva_centiemes_pourcent"),
   mentionsLegales: text("mentions_legales"),
+  // publicité ou promotion imprimée sur les tickets et factures ; promoJusquau (AAAA-MM-JJ) : dernier jour d'affichage, NULL = sans limite
+  messagePromo: text("message_promo"),
+  promoJusquau: text("promo_jusquau"),
+  // nom du fichier de l'image publicitaire (dossier des logos), NULL = pas d'image
+  imagePromo: text("image_promo"),
   // 6.2, 8.8 : taux de commission vendeur par défaut (pour-mille, comme
   // sous_distributeur.taux_commission_defaut) — appliqué lors d'un
   // recrutement CANAL+ sans apporteur d'affaires référent

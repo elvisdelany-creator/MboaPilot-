@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { Db } from "../../db/types.js";
 import type { Guard } from "../auth/auth.plugin.js";
 import { modifierEntreprise, trouverInfosEntrepriseParSite, type ModifierEntrepriseInput } from "./entreprise.repository.js";
-import { enregistrerLogoEntreprise, resoudreTypeMimeLogo } from "./logo.service.js";
+import { enregistrerImagePromo, enregistrerLogoEntreprise, resoudreTypeMimeLogo, retirerImagePromo } from "./logo.service.js";
 import { modifierSite } from "../utilisateurs/site.repository.js";
 import { envoyerErreur } from "../../lib/erreurs-api.js";
 import { FichierTropGrosError, lireFichierStocke, lireFichierTeleverse } from "../../lib/televersement.js";
@@ -97,6 +97,44 @@ export function registerEntrepriseRoutes(app: FastifyInstance, db: Db, dossierLo
       return;
     }
     reply.code(200).header("Content-Type", resoudreTypeMimeLogo(infos.entreprise.logoUrl)).send(contenu);
+  });
+
+  // publicité ou promotion en image, imprimée au bas des factures : envoi et retrait par l'encadrement, lecture par qui imprime
+  app.post("/api/v1/entreprise/image-promo", { preHandler: [guards.authRequis, guards.gestionParametres] }, async (request, reply) => {
+    const infos = trouverInfosEntrepriseParSite(db, request.user.siteId);
+    if (!infos) {
+      reply.code(404).send({ erreur: "Entreprise introuvable" });
+      return;
+    }
+    try {
+      const fichier = await lireFichierTeleverse(request, TAILLE_MAX_LOGO_OCTETS);
+      reply.code(201).send(enregistrerImagePromo(db, dossierLogos, { idEntreprise: infos.entreprise.idEntreprise, contenu: fichier.contenu, typeMime: fichier.typeMime }));
+    } catch (erreur) {
+      if (erreur instanceof FichierTropGrosError) {
+        reply.code(413).send({ erreur: "L'image dépasse la taille maximale autorisée de 2 Mo" });
+        return;
+      }
+      envoyerErreur(reply, erreur);
+    }
+  });
+
+  app.delete("/api/v1/entreprise/image-promo", { preHandler: [guards.authRequis, guards.gestionParametres] }, async (request, reply) => {
+    const infos = trouverInfosEntrepriseParSite(db, request.user.siteId);
+    if (!infos) {
+      reply.code(404).send({ erreur: "Entreprise introuvable" });
+      return;
+    }
+    reply.code(200).send(retirerImagePromo(db, dossierLogos, infos.entreprise.idEntreprise));
+  });
+
+  app.get("/api/v1/entreprise/image-promo", { preHandler: [guards.authRequis] }, async (request, reply) => {
+    const nom = trouverInfosEntrepriseParSite(db, request.user.siteId)?.entreprise.imagePromo;
+    const contenu = nom ? lireFichierStocke(join(dossierLogos, nom)) : null;
+    if (!nom || !contenu) {
+      reply.code(404).send({ erreur: "Aucune image de promotion" });
+      return;
+    }
+    reply.code(200).header("Content-Type", resoudreTypeMimeLogo(nom)).send(contenu);
   });
 
   // coordonnées de la boutique de l'appelant (adresse, téléphones, e-mail, site web) : imprimées sous son nom, numéros repris dans les SMS de

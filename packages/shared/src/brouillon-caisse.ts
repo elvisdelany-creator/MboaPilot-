@@ -1,3 +1,4 @@
+import { NOMBRE_PERIODES_MAX } from "./duree-vente.js";
 // Brouillon du ticket de caisse : le caissier construit un ticket, va consulter un client ou le stock, revient — ou recharge la page
 // par mégarde. Sans brouillon, le ticket (client choisi, lignes, remise) est perdu. Ce module ne fait que décider quoi garder et
 // relire sans risque ce qui a été gardé : un stockage ancien, trafiqué ou corrompu ne doit jamais remplir la caisse de valeurs
@@ -26,6 +27,8 @@ export interface BrouillonCaisse {
   idsOptions: number[];
   numeroSerie: string;
   remise: number;
+  // périodes d'abonnement payées en une fois ; absent d'un brouillon ancien = une seule
+  nombrePeriodes?: number;
   modeProduits: boolean;
   lignes: LigneBrouillonCaisse[];
 }
@@ -56,7 +59,8 @@ const objet = (v: unknown): v is Record<string, unknown> => v !== null && typeof
 
 function brouillonValide(valeur: unknown): valeur is BrouillonCaisse {
   if (!objet(valeur)) return false;
-  const { abonne, idFamille, idFormule, idKit, idsOptions, numeroSerie, remise, modeProduits, lignes } = valeur;
+  const { abonne, idFamille, idFormule, idKit, idsOptions, numeroSerie, remise, nombrePeriodes, modeProduits, lignes } = valeur;
+  if (nombrePeriodes !== undefined && !(entierPositif(nombrePeriodes) && nombrePeriodes <= NOMBRE_PERIODES_MAX)) return false;
   if (abonne !== null && !(objet(abonne) && typeof abonne.nom === "string" && typeof abonne.prenom === "string" && typeof abonne.telephone === "string")) return false;
   if (![idFamille, idFormule, idKit].every(entierPositifOuNul)) return false;
   if (!Array.isArray(idsOptions) || !idsOptions.every(entierPositif)) return false;

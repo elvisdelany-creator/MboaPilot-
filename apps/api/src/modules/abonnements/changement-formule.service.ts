@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { evaluerExpiration, extraireTaxeDuTTC, validerMigrationFormule } from "@mboapilot/shared";
+import { evaluerExpiration, extraireTaxeDuTTC, validerMigrationFormule, periodesRestantes } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { trouverTauxTvaParSite } from "../entreprise/entreprise.repository.js";
@@ -76,6 +76,13 @@ function changerFormuleSansTransaction(db: Db, params: ChangerFormuleParams): Ch
 
   const validation = validerMigrationFormule(formuleActuelle, nouvelleFormule);
   if (!validation.autorise) throw new Error(validation.motif);
+  // payé d'avance : l'écart, options comprises, est dû pour chaque période non terminée. Entre deux formules de durées différentes, les
+  // prix ne se comparent pas période par période : un seul écart, comme avant
+  const periodes =
+    formuleActuelle.dureeCycles === nouvelleFormule.dureeCycles
+      ? periodesRestantes(params.aujourdHui, abonnement.dateFin, formuleActuelle.dureeCycles, formuleActuelle.modeDuree)
+      : 1;
+  const montantDifferentiel = validation.montantDifferentiel * periodes;
 
   // de quoi défaire le changement s'il n'est jamais payé (annulation-facture.service.ts)
   const etatAvant = etatAbonnement(db, params.numeroAbonnement);
@@ -110,10 +117,10 @@ function changerFormuleSansTransaction(db: Db, params: ChangerFormuleParams): Ch
       .where(and(eq(schema.formuleOptionCompat.idFormule, params.idNouvelleFormule), eq(schema.formuleOptionCompat.idOption, idOption)))
       .get();
     if (!compat) throw new Error(`Option "${option.libelle}" non compatible avec la formule "${nouvelleFormule.libelle}"`);
-    return { idOption, prixApplique: compat.prixSurcharge ?? option.prix };
+    return { idOption, prixApplique: (compat.prixSurcharge ?? option.prix) * periodes };
   });
   const prixOptions = optionsAppliquees.reduce((total, o) => total + o.prixApplique, 0);
-  const montantTotal = validation.montantDifferentiel + prixOptions;
+  const montantTotal = montantDifferentiel + prixOptions;
   // la transaction annule la formule et l'historique déjà écrits plus haut
   verifierTotalAttendu(montantTotal, params.totalAttendu);
 
@@ -128,12 +135,12 @@ function changerFormuleSansTransaction(db: Db, params: ChangerFormuleParams): Ch
     .get();
 
   db.insert(schema.ligneVente)
-    .values({ idFacture: facture.idFacture, numeroAbonnement: params.numeroAbonnement, prixApplique: validation.montantDifferentiel })
+    .values({ idFacture: facture.idFacture, numeroAbonnement: params.numeroAbonnement, quantite: periodes, prixApplique: montantDifferentiel })
     .run();
 
   for (const o of optionsAppliquees) {
     db.insert(schema.ligneVente)
-      .values({ idFacture: facture.idFacture, idOption: o.idOption, numeroAbonnement: params.numeroAbonnement, prixApplique: o.prixApplique })
+      .values({ idFacture: facture.idFacture, idOption: o.idOption, numeroAbonnement: params.numeroAbonnement, quantite: periodes, prixApplique: o.prixApplique })
       .run();
   }
 
@@ -165,7 +172,7 @@ function changerFormuleSansTransaction(db: Db, params: ChangerFormuleParams): Ch
     numeroAbonnement: params.numeroAbonnement,
     idFacture: facture.idFacture,
     jetonVerification: facture.jetonVerification,
-    montantDifferentiel: validation.montantDifferentiel,
+    montantDifferentiel,
     statutFacture,
     montantTaxe,
   };

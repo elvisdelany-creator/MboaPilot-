@@ -1,3 +1,4 @@
+import { NOMBRE_PERIODES_MAX } from "@mboapilot/shared";
 // Validation commune des montants et compteurs reçus de l'extérieur (corps de
 // requête JSON). Constaté en test grandeur nature : les comparaisons `< 0` ou
 // `<= 0` sont fausses pour « abc », NaN ou null, qui passaient alors les gardes
@@ -21,6 +22,12 @@ export function verifierEntier(valeur: unknown, libelle: string, options: { min?
 
 const MODES_ENCAISSEMENT: readonly string[] = ["CASH", "CHEQUE", "VIREMENT"];
 const CHAMPS_REFERENCE_PAIEMENT = ["banque", "numeroCheque", "titulaireCheque", "dateCheque", "referenceVirement"] as const;
+
+// nombre de périodes d'abonnement payées en une fois ; absent = une seule
+export function lireNombrePeriodes(valeur: unknown): number {
+  verifierEntier(valeur, "Le nombre de mois", { min: 1, max: NOMBRE_PERIODES_MAX, nullable: false, message: "Le nombre de mois doit être d'au moins 1" });
+  return (valeur as number | undefined) ?? 1;
+}
 
 export function verifierRemise(remise: unknown): void {
   verifierEntier(remise, "La remise", { nullable: false, message: "La remise ne peut pas être négative" });

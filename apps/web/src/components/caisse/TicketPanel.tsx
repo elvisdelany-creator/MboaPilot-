@@ -1,3 +1,4 @@
+import { libelleAvecDuree, NOMBRE_PERIODES_MAX } from "@mboapilot/shared";
 import { useEffect, useState } from "react";
 import { ArrowUpCircle, FileText, Wrench } from "lucide-react";
 import { excedentEncaissementSuspect } from "@mboapilot/shared";
@@ -50,6 +51,9 @@ interface Props {
   onSelectionnerComptePartage: (idComptePartage: number | null) => void;
   // 6.4, 7.1 : "remise ponctuelle" sur le prix de la formule — remontée à
   // CaissePage pour que le pro-forma imprimable la reflète aussi
+  // périodes de la formule payées en une fois
+  nombrePeriodes: number;
+  onChangerNombrePeriodes: (nombre: number) => void;
   remise: number;
   onChangerRemise: (remise: number) => void;
   // 6.4, 2.5.1 : remise maximale pour un prix de ligne donné (limite du rôle), et pourcentage du plafond caissier à annoncer
@@ -84,6 +88,8 @@ export function TicketPanel({
   comptesPartagesDisponibles,
   comptePartageSelectionne,
   onSelectionnerComptePartage,
+  nombrePeriodes,
+  onChangerNombrePeriodes,
   remise,
   onChangerRemise,
   plafondRemise,
@@ -102,7 +108,8 @@ export function TicketPanel({
   const prixKitNonConfigure = kitSelectionne !== null && prixKitHorsFormule === null;
   const optionsSelectionnees = optionsCompatibles.filter((o) => idsOptionsSelectionnees.includes(o.idOption));
   const prixOptions = optionsSelectionnees.reduce((somme, o) => somme + o.prixApplique, 0);
-  const total = (formuleSelectionnee?.prix ?? 0) - remise + (prixKitHorsFormule ?? 0) + prixOptions;
+  const prixFormule = (formuleSelectionnee?.prix ?? 0) * nombrePeriodes;
+  const total = prixFormule - remise + (prixKitHorsFormule ?? 0) + prixOptions;
 
   function basculerOption(idOption: number) {
     onChangerOptionsSelectionnees(
@@ -198,9 +205,9 @@ export function TicketPanel({
         <ul className="space-y-2">
           {formuleSelectionnee && (
             <li className="flex items-center justify-between text-sm">
-              <span className="text-card-foreground">{formuleSelectionnee.libelle}</span>
+              <span className="text-card-foreground">{libelleAvecDuree(formuleSelectionnee.libelle, nombrePeriodes, formuleSelectionnee.dureeCycles)}</span>
               <span className="tabular-nums font-medium text-card-foreground">
-                {formateurFcfa.format(formuleSelectionnee.prix)} FCFA
+                {formateurFcfa.format(prixFormule)} FCFA
               </span>
             </li>
           )}
@@ -256,10 +263,37 @@ export function TicketPanel({
                   <Checkbox checked={idsOptionsSelectionnees.includes(o.idOption)} onCheckedChange={() => basculerOption(o.idOption)} />
                   {o.libelle}
                 </span>
-                <span className="tabular-nums text-muted-foreground">{formateurFcfa.format(o.prixApplique)} FCFA</span>
+                <span className="tabular-nums text-muted-foreground">{formateurFcfa.format(o.prixApplique * nombrePeriodes)} FCFA</span>
               </label>
             ))}
           </div>
+        )}
+
+        {/* un client peut payer plusieurs mois d'avance : durées courantes en un geste, toute autre au clavier */}
+        {formuleSelectionnee && (
+          <fieldset className="mt-3">
+            <legend className="text-sm text-muted-foreground">
+              {formuleSelectionnee.dureeCycles === 1 ? "Nombre de mois payés" : `Nombre de périodes de ${formuleSelectionnee.dureeCycles} mois`}
+            </legend>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {(formuleSelectionnee.dureeCycles === 1 ? [1, 2, 3, 6, 12] : [1, 2]).map((n) => (
+                <Button key={n} type="button" size="sm" variant={n === nombrePeriodes ? "default" : "outline"} aria-pressed={n === nombrePeriodes} className="h-9 min-w-11 cursor-pointer tabular-nums" onClick={() => onChangerNombrePeriodes(n)}>
+                  {n}
+                </Button>
+              ))}
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={NOMBRE_PERIODES_MAX}
+                aria-label="Autre nombre"
+                value={nombrePeriodes}
+                onChange={(e) => onChangerNombrePeriodes(Math.max(1, Math.min(Math.trunc(Number(e.target.value)) || 1, NOMBRE_PERIODES_MAX)))}
+                onFocus={(e) => e.target.select()}
+                className="h-9 w-20 tabular-nums"
+              />
+            </div>
+          </fieldset>
         )}
 
         {/* 6.4 : "remise ponctuelle" ou "tarif préférentiel apporteur" — montant en FCFA déduit du prix de la formule */}
@@ -273,18 +307,18 @@ export function TicketPanel({
                 id="ticket-remise"
                 type="number"
                 min={0}
-                max={plafondRemise(formuleSelectionnee.prix)}
+                max={plafondRemise(prixFormule)}
                 value={remise || ""}
                 placeholder="0"
                 aria-describedby={plafondRemisePourcent !== null ? "ticket-remise-plafond" : undefined}
-                onChange={(e) => onChangerRemise(Math.max(0, Math.min(Number(e.target.value), plafondRemise(formuleSelectionnee.prix))))}
+                onChange={(e) => onChangerRemise(Math.max(0, Math.min(Number(e.target.value), plafondRemise(prixFormule))))}
                 className="h-9 flex-1 tabular-nums"
               />
               <span className="text-sm text-muted-foreground">FCFA</span>
             </div>
             {plafondRemisePourcent !== null && (
               <p id="ticket-remise-plafond" className="mt-1 text-xs text-muted-foreground">
-                Plafond caissier : {formateurFcfa.format(plafondRemise(formuleSelectionnee.prix))} FCFA ({plafondRemisePourcent} % du prix de la formule). Au-delà, demandez à un gérant.
+                Plafond caissier : {formateurFcfa.format(plafondRemise(prixFormule))} FCFA ({plafondRemisePourcent} % du prix de la formule). Au-delà, demandez à un gérant.
               </p>
             )}
           </div>

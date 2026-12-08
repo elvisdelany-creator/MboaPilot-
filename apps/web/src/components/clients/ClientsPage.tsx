@@ -963,6 +963,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
       <ChangerFormuleDialog
         numeroAbonnement={changerFormuleCible?.numeroAbonnement ?? null}
         formuleActuelle={changerFormuleCible ? trouverFormule(changerFormuleCible.idFamille, changerFormuleCible.idFormule) : null}
+        dateFin={changerFormuleCible?.dateFin ?? null}
         formulesFamille={changerFormuleCible ? formulesDeLaFamille(changerFormuleCible.idFamille) : []}
         onFerme={() => setChangerFormuleCible(null)}
         onSucces={onActionAbonnementReussie}

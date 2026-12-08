@@ -1,5 +1,5 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import { ligneAvecRemise, type LigneMontant } from "@mboapilot/shared";
+import { ligneAvecRemise, type LigneMontant, libelleAvecDuree } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { paiementActif } from "./paiement.repository.js";
@@ -44,6 +44,7 @@ export function construireRecuFacture(db: Db, idFacture: number): RecuFacture {
       libelleKit: schema.kit.libelle,
       libelleOption: schema.optionComplement.libelle,
       libelleFormule: schema.formule.libelle,
+      dureeCycles: schema.formule.dureeCycles,
     })
     .from(schema.ligneVente)
     .leftJoin(schema.produit, eq(schema.ligneVente.idProduit, schema.produit.idProduit))
@@ -56,7 +57,7 @@ export function construireRecuFacture(db: Db, idFacture: number): RecuFacture {
     .orderBy(asc(schema.ligneVente.idLigne))
     .all();
 
-  const lignesRecu = lignes.flatMap(({ ligne, libelleProduit, libelleKit, libelleOption, libelleFormule }) => {
+  const lignesRecu = lignes.flatMap(({ ligne, libelleProduit, libelleKit, libelleOption, libelleFormule, dureeCycles }) => {
     // mêmes libellés qu'à la caisse : article × quantité, « kit — matériel », option, sinon la formule de l'abonnement
     const libelle = libelleProduit
       ? ligne.quantite > 1
@@ -64,7 +65,7 @@ export function construireRecuFacture(db: Db, idFacture: number): RecuFacture {
         : libelleProduit
       : libelleKit
         ? `${libelleKit} — matériel`
-        : libelleLigneVente({ produit: null, kit: null, option: libelleOption, formule: libelleFormule });
+        : libelleAvecDuree(libelleLigneVente({ produit: null, kit: null, option: libelleOption, formule: libelleFormule }), ligne.quantite, dureeCycles ?? 1);
     // prix_applique est le net facturé : le prix catalogue de la ligne est net + remise
     return ligneAvecRemise(libelle, ligne.prixApplique + ligne.remise, ligne.remise, libelleProduit ? `Remise — ${libelleProduit}` : "Remise");
   });

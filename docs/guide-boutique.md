@@ -128,6 +128,10 @@ le mode simulé en lançant MboaPilot avec la variable `MBOAPILOT_MOBILE_MONEY_S
 A4) ou `docs/liste-de-controle.pdf`. Ouverture, journée, clôture, sauvegarde, que faire en cas de problème : une case
 à cocher par geste, à garder près de l'ordinateur.
 
+### Un client paie plusieurs mois d'avance
+
+À la caisse, au recrutement comme au réabonnement, choisissez le **nombre de mois payés** (1, 2, 3, 6, 12, ou tout autre jusqu'à 36). La formule et les options sont comptées autant de fois, le matériel du kit une seule, et l'échéance avance d'autant de périodes de 30 jours. La commission de recrutement reste celle d'un seul mois. Si le client passe ensuite à une formule supérieure, il paie l'écart pour chaque mois non terminé.
+
 ### Corriger une vente, rembourser un client
 
 Réservé à l'administrateur et au gérant.

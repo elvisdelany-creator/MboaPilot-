@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { excedentEncaissementSuspect, jourDouala, validerMigrationFormule } from "@mboapilot/shared";
+import { excedentEncaissementSuspect, jourDouala, periodesRestantes, validerMigrationFormule } from "@mboapilot/shared";
 import {
   Dialog,
   DialogContent,
@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 interface Props {
   numeroAbonnement: number | null;
   formuleActuelle: Formule | null;
+  // échéance de l'abonnement : elle dit combien de périodes payées restent à courir
+  dateFin: string | null;
   formulesFamille: Formule[];
   onFerme: () => void;
   onSucces: () => void;
@@ -34,7 +36,7 @@ const formateurFcfa = new Intl.NumberFormat("fr-FR");
 // rang strictement supérieur de la même famille, sur un abonnement ACTIF.
 // La facturation porte sur le différentiel de prix, la période en cours
 // n'est jamais recalculée (contrairement à un réabonnement, 7.2).
-export function ChangerFormuleDialog({ numeroAbonnement, formuleActuelle, formulesFamille, onFerme, onSucces }: Props) {
+export function ChangerFormuleDialog({ numeroAbonnement, formuleActuelle, dateFin, formulesFamille, onFerme, onSucces }: Props) {
   const { session, deconnecter } = useAuth();
   const token = session!.token;
   const utilisateur = session!.utilisateur;
@@ -60,6 +62,9 @@ export function ChangerFormuleDialog({ numeroAbonnement, formuleActuelle, formul
   const ouvert = numeroAbonnement !== null;
 
   const formules = formulesRechargees ?? formulesFamille;
+  // même règle que le serveur : après un paiement d'avance, l'écart est dû pour chaque période non terminée
+  const periodesPour = (cible: Formule) =>
+    formuleActuelle && dateFin && formuleActuelle.dureeCycles === cible.dureeCycles ? periodesRestantes(jourDouala(), dateFin, formuleActuelle.dureeCycles, formuleActuelle.modeDuree) : 1;
   const candidats = formuleActuelle
     ? formules
         .map((formule) => ({ formule, validation: validerMigrationFormule(formuleActuelle, formule) }))
@@ -78,8 +83,9 @@ export function ChangerFormuleDialog({ numeroAbonnement, formuleActuelle, formul
         .map(({ option, compat }) => ({ ...option, prixApplique: compat.prixSurcharge ?? option.prix }))
     : [];
   const optionsSelectionnees = optionsCompatibles.filter((o) => idsOptionsSelectionnees.includes(o.idOption));
-  const prixOptions = optionsSelectionnees.reduce((total, o) => total + o.prixApplique, 0);
-  const montantDu = (choix?.validation.montantDifferentiel ?? 0) + prixOptions;
+  const periodes = choix ? periodesPour(choix.formule) : 1;
+  const prixOptions = optionsSelectionnees.reduce((total, o) => total + o.prixApplique, 0) * periodes;
+  const montantDu = (choix?.validation.montantDifferentiel ?? 0) * periodes + prixOptions;
 
   useEffect(() => {
     if (!ouvert) {
@@ -191,6 +197,12 @@ export function ChangerFormuleDialog({ numeroAbonnement, formuleActuelle, formul
             <p className="text-sm text-muted-foreground">Aucune formule supérieure disponible dans cette famille.</p>
           )}
 
+          {candidats.some((c) => periodesPour(c.formule) > 1) && (
+            <p className="text-sm text-muted-foreground">
+              Le client a payé d'avance : l'écart est compté pour {formuleActuelle?.dureeCycles === 1 ? `chacun des ${periodesPour(candidats[0].formule)} mois non terminés` : `chacune des ${periodesPour(candidats[0].formule)} périodes non terminées`}. La date de fin ne change pas.
+            </p>
+          )}
+
           <div className="space-y-2">
             {candidats.map(({ formule, validation }) => (
               <button
@@ -203,7 +215,7 @@ export function ChangerFormuleDialog({ numeroAbonnement, formuleActuelle, formul
                 )}
               >
                 <span className="font-medium text-card-foreground">{formule.libelle}</span>
-                <span className="tabular-nums text-primary-texte">+{formateurFcfa.format(validation.montantDifferentiel)} FCFA</span>
+                <span className="tabular-nums text-primary-texte">+{formateurFcfa.format(validation.montantDifferentiel * periodesPour(formule))} FCFA</span>
               </button>
             ))}
           </div>
@@ -225,7 +237,7 @@ export function ChangerFormuleDialog({ numeroAbonnement, formuleActuelle, formul
                     />
                     {o.libelle}
                   </span>
-                  <span className="tabular-nums text-muted-foreground">{formateurFcfa.format(o.prixApplique)} FCFA</span>
+                  <span className="tabular-nums text-muted-foreground">{formateurFcfa.format(o.prixApplique * periodes)} FCFA</span>
                 </label>
               ))}
             </div>

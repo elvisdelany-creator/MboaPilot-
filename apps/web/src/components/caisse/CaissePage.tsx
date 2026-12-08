@@ -50,6 +50,7 @@ import {
   creerVerrouSoumission,
   jourDouala,
   ligneAvecRemise,
+  libelleAvecDuree,
   lireBrouillonCaisse,
   messageStockInsuffisant,
   peutAjouterAuPanier,
@@ -78,6 +79,8 @@ function famillesVendables(familles: CatalogueFamille[]): CatalogueFamille[] {
   return familles.filter((f) => f.formules.length > 0 || f.kits.length > 0);
 }
 
+const cleDuree = (formule: Formule, abonne: Abonne | NouvelAbonne | null) => `${formule.idFormule}|${abonne && "idAbonne" in abonne ? abonne.idAbonne : "nouveau"}`;
+
 export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonneInitial, idFamilleInitiale, idFormuleInitiale }: Props) {
   const { session, deconnecter } = useAuth();
   const token = session!.token;
@@ -97,6 +100,8 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
   const [numeroSerie, setNumeroSerie] = useState("");
   // 6.4, 7.1 : "remise ponctuelle" sur le prix de la formule
   const [remise, setRemise] = useState(0);
+  // périodes payées d'avance (6 mois, un an) : attachées à la formule et au client pour lesquels elles ont été choisies, jamais reportées
+  const [duree, setDuree] = useState<{ cle: string; nombre: number } | null>(null);
   const [comptesPartages, setComptesPartages] = useState<ComptePartage[]>([]);
   const [comptePartageSelectionne, setComptePartageSelectionne] = useState<number | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -283,6 +288,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
     setIdsOptionsSelectionnees(brouillon.idsOptions);
     setNumeroSerie(brouillon.numeroSerie);
     setRemise(brouillon.remise);
+    if (formule && brouillon.nombrePeriodes) setDuree({ cle: cleDuree(formule, brouillon.abonne as unknown as Abonne | NouvelAbonne | null), nombre: brouillon.nombrePeriodes });
     setModeProduits(brouillon.modeProduits);
     setPanierProduits(lignes);
     toast.info("Ticket en cours retrouvé.");
@@ -300,11 +306,12 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
       idsOptions: idsOptionsSelectionnees,
       numeroSerie,
       remise,
+      nombrePeriodes: nombrePeriodes > 1 ? nombrePeriodes : undefined,
       modeProduits,
       lignes: panierProduits.map((l) => ({ idProduit: l.produit.idProduit, quantite: l.quantite, remise: l.remise })),
     };
     ecrireStockageBrouillon(cleBrouillon, serialiserBrouillonCaisse(brouillon, Date.now()));
-  }, [brouillonTraite, cleBrouillon, abonneSelectionne, familleSelectionneeId, formuleSelectionnee, kitSelectionne, idsOptionsSelectionnees, numeroSerie, remise, modeProduits, panierProduits, relanceBrouillon]);
+  }, [brouillonTraite, cleBrouillon, abonneSelectionne, familleSelectionneeId, formuleSelectionnee, kitSelectionne, idsOptionsSelectionnees, numeroSerie, remise, duree, modeProduits, panierProduits, relanceBrouillon]);
 
   // 9.2 : dès qu'un abonné existant est sélectionné, on récupère ses abonnements
   // pour savoir si l'opération à venir sera un recrutement ou un réabonnement.
@@ -373,6 +380,9 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
     setRemise(0);
   }, [formuleSelectionnee?.idFormule, abonnementARenouveler]);
 
+  const nombrePeriodes = formuleSelectionnee && duree?.cle === cleDuree(formuleSelectionnee, abonneSelectionne) ? duree.nombre : 1;
+  const choisirDuree = (nombre: number) => formuleSelectionnee && setDuree({ cle: cleDuree(formuleSelectionnee, abonneSelectionne), nombre });
+
   // 3.2.2, 5.4.2 : options — au recrutement uniquement (comme les kits) ;
   // repart de zéro dès qu'on change de formule, certaines options pouvant
   // ne plus être compatibles
@@ -392,7 +402,8 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
   }, [options, formuleSelectionnee]);
 
   const optionsSelectionnees = optionsCompatibles.filter((o) => idsOptionsSelectionnees.includes(o.idOption));
-  const prixOptions = optionsSelectionnees.reduce((total, o) => total + o.prixApplique, 0);
+  const prixOptions = optionsSelectionnees.reduce((total, o) => total + o.prixApplique, 0) * nombrePeriodes;
+  const prixFormule = (formuleSelectionnee?.prix ?? 0) * nombrePeriodes;
 
   // 6.4, 2.5.1 : un caissier ne remise pas au-delà d'un pourcentage du prix de la ligne (réglable). Le serveur refuse au-delà ;
   // la caisse montre la limite dès la saisie, plutôt que de la révéler par un refus au moment de valider devant le client.
@@ -408,13 +419,13 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
     kitSelectionne && formuleSelectionnee
       ? calculerPrixKitHorsFormuleSecurise(kitSelectionne, { idFormule: formuleSelectionnee.idFormule, prix: formuleSelectionnee.prix })
       : 0;
-  const remiseEffective = formuleSelectionnee ? Math.min(remise, plafondRemise(formuleSelectionnee.prix)) : 0;
-  const totalTicket = (formuleSelectionnee?.prix ?? 0) - remiseEffective + (prixKitHorsFormule ?? 0) + prixOptions;
+  const remiseEffective = formuleSelectionnee ? Math.min(remise, plafondRemise(prixFormule)) : 0;
+  const totalTicket = prixFormule - remiseEffective + (prixKitHorsFormule ?? 0) + prixOptions;
   const lignesTicket: LigneRecu[] = [
     // prix catalogue puis ligne « Remise » : les lignes du reçu totalisent le total, et le client voit sa remise
-    ...(formuleSelectionnee ? ligneAvecRemise(formuleSelectionnee.libelle, formuleSelectionnee.prix, remiseEffective) : []),
+    ...(formuleSelectionnee ? ligneAvecRemise(libelleAvecDuree(formuleSelectionnee.libelle, nombrePeriodes, formuleSelectionnee.dureeCycles), prixFormule, remiseEffective) : []),
     ...(kitSelectionne ? [{ libelle: `${kitSelectionne.libelle} — matériel`, montant: prixKitHorsFormule ?? 0 }] : []),
-    ...optionsSelectionnees.map((o) => ({ libelle: o.libelle, montant: o.prixApplique })),
+    ...optionsSelectionnees.map((o) => ({ libelle: libelleAvecDuree(o.libelle, nombrePeriodes, formuleSelectionnee?.dureeCycles ?? 1), montant: o.prixApplique * nombrePeriodes })),
   ];
 
   // 5.9 : comptes actifs du service actuellement sélectionné — vide pour une
@@ -433,6 +444,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
     setFormuleSelectionnee(null);
     setKitSelectionne(null);
     setIdsOptionsSelectionnees([]);
+    setDuree(null);
     setRemise(0);
     setAbonneSelectionne(null);
     setAbonnementsAbonne([]);
@@ -670,6 +682,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
             montantEncaisse,
             totalAttendu: totalTicket,
             remise: remiseEffective || undefined,
+            nombrePeriodes: nombrePeriodes > 1 ? nombrePeriodes : undefined,
             ...detailsPaiement,
           })
         : await recruter(token, {
@@ -688,6 +701,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
             apporteurId: "idAbonne" in abonneSelectionne ? undefined : abonneSelectionne.apporteurId,
             idComptePartage: comptePartageSelectionne ?? undefined,
             remise: remiseEffective || undefined,
+            nombrePeriodes: nombrePeriodes > 1 ? nombrePeriodes : undefined,
             ...detailsPaiement,
           });
 
@@ -845,6 +859,8 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
                 comptesPartagesDisponibles={comptesPartagesFamille}
                 comptePartageSelectionne={comptePartageSelectionne}
                 onSelectionnerComptePartage={setComptePartageSelectionne}
+                nombrePeriodes={nombrePeriodes}
+                onChangerNombrePeriodes={choisirDuree}
                 remise={remiseEffective}
                 onChangerRemise={setRemise}
                 plafondRemise={plafondRemise}
@@ -869,6 +885,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
       <ChangerFormuleDialog
         numeroAbonnement={changerFormuleOuvert ? (abonnementARenouveler?.numeroAbonnement ?? null) : null}
         formuleActuelle={formuleActuelleAbonnement}
+        dateFin={abonnementARenouveler?.dateFin ?? null}
         formulesFamille={familleSelectionnee?.formules ?? []}
         onFerme={() => setChangerFormuleOuvert(false)}
         onSucces={() => {

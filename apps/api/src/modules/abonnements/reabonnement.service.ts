@@ -5,7 +5,7 @@ import * as schema from "../../db/schema.js";
 import { exigerRemiseAutorisee, trouverDelaiGraceReabonnementEntreprise, trouverTauxTvaParSite } from "../entreprise/entreprise.repository.js";
 import { creerPaiement } from "../factures/paiement.repository.js";
 import { compterEcransOccupes, trouverComptePartage } from "../comptes-partages/compte-partage.repository.js";
-import { verifierEncaissementSaisi, verifierTotalAttendu } from "../../lib/validation.js";
+import { verifierEncaissementSaisi, verifierTotalAttendu, lireNombrePeriodes } from "../../lib/validation.js";
 import { dernierIdHistorique, enregistrerOperationEnAttente, etatAbonnement } from "./operation-en-attente.repository.js";
 
 export interface ReabonnerParams {
@@ -22,6 +22,8 @@ export interface ReabonnerParams {
   totalAttendu?: number;
   // 6.4, 7.2 : "remise ponctuelle" — montant en FCFA déduit du prix de la formule
   remise?: number;
+  // périodes de la formule payées en une fois (6 mois, un an) ; absent = une seule
+  nombrePeriodes?: number;
   // 6.5 : moyen de paiement de l'encaissement — comptant par défaut ; le
   // Mobile Money suit son propre parcours dédié (paiement-mobile), jamais ici
   modePaiement?: "CASH" | "CHEQUE" | "VIREMENT";
@@ -98,8 +100,10 @@ function reabonnerSansTransaction(db: Db, params: ReabonnerParams): Reabonnement
 
   const remise = params.remise ?? 0;
   if (remise < 0) throw new Error("La remise ne peut pas être négative");
-  if (remise > formule.prix) throw new Error(`La remise (${remise}) dépasse le prix de la formule (${formule.prix})`);
-  exigerRemiseAutorisee(db, params.userId, remise, formule.prix);
+  const nombrePeriodes = lireNombrePeriodes(params.nombrePeriodes);
+  const prixFormule = formule.prix * nombrePeriodes;
+  if (remise > prixFormule) throw new Error(`La remise (${remise}) dépasse le prix de la formule (${prixFormule})`);
+  exigerRemiseAutorisee(db, params.userId, remise, prixFormule);
 
   // 4.3, 8.8 : "délai de grâce" — un réabonnement tardif effectué dans ce
   // délai après la date_fin théorique précédente redémarre à compter de
@@ -120,7 +124,7 @@ function reabonnerSansTransaction(db: Db, params: ReabonnerParams): Reabonnement
   // d'un client pourtant jamais interrompu (6.2). Après l'échéance, la date du réabonnement (ou le délai de grâce) s'applique toujours.
   const avantLEcheance = joursAvantEcheance(abonnementActuel.dateFin, params.aujourdHui) >= 0;
   const dateDebut = avantLEcheance ? decalerJour(abonnementActuel.dateFin, 1) : dansLeDelaiDeGrace ? abonnementActuel.dateFin : params.aujourdHui;
-  const dateFin = calculerDateFin(dateDebut, formule.dureeCycles, formule.modeDuree);
+  const dateFin = calculerDateFin(dateDebut, formule.dureeCycles * nombrePeriodes, formule.modeDuree);
 
   if (dansLeDelaiDeGrace) {
     db.insert(schema.historiqueAbonnement)
@@ -165,11 +169,11 @@ function reabonnerSansTransaction(db: Db, params: ReabonnerParams): Reabonnement
       .where(and(eq(schema.formuleOptionCompat.idFormule, idFormule), eq(schema.formuleOptionCompat.idOption, idOption)))
       .get();
     if (!compat) throw new Error(`Option "${option.libelle}" non compatible avec la formule "${formule.libelle}"`);
-    return { idOption, prixApplique: compat.prixSurcharge ?? option.prix };
+    return { idOption, prixApplique: (compat.prixSurcharge ?? option.prix) * nombrePeriodes };
   });
   const prixOptions = optionsAppliquees.reduce((total, o) => total + o.prixApplique, 0);
 
-  const prixApplique = formule.prix - remise;
+  const prixApplique = prixFormule - remise;
   const montantTotal = prixApplique + prixOptions;
   verifierTotalAttendu(montantTotal, params.totalAttendu);
 
@@ -184,12 +188,12 @@ function reabonnerSansTransaction(db: Db, params: ReabonnerParams): Reabonnement
     .get();
 
   db.insert(schema.ligneVente)
-    .values({ idFacture: facture.idFacture, numeroAbonnement: params.numeroAbonnement, prixApplique, remise })
+    .values({ idFacture: facture.idFacture, numeroAbonnement: params.numeroAbonnement, quantite: nombrePeriodes, prixApplique, remise })
     .run();
 
   for (const o of optionsAppliquees) {
     db.insert(schema.ligneVente)
-      .values({ idFacture: facture.idFacture, idOption: o.idOption, numeroAbonnement: params.numeroAbonnement, prixApplique: o.prixApplique })
+      .values({ idFacture: facture.idFacture, idOption: o.idOption, numeroAbonnement: params.numeroAbonnement, quantite: nombrePeriodes, prixApplique: o.prixApplique })
       .run();
   }
 

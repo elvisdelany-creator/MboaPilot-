@@ -502,6 +502,7 @@ export interface RecruterPayload {
   apporteurId?: number;
   idComptePartage?: number; // 5.9 : écran affecté sur un compte streaming mutualisé
   remise?: number; // 6.4 : remise ponctuelle sur le prix de la formule
+  nombrePeriodes?: number; // périodes de la formule payées en une fois, 1 si absent
   modePaiement?: ModePaiementEncaissement;
   banque?: string;
   numeroCheque?: string;
@@ -691,6 +692,7 @@ export interface ReabonnerPayload {
   // total affiché à la caisse : le serveur refuse l'opération si un prix a changé entre-temps
   totalAttendu?: number;
   remise?: number; // 6.4 : remise ponctuelle sur le prix de la formule
+  nombrePeriodes?: number; // périodes de la formule payées en une fois, 1 si absent
   modePaiement?: ModePaiementEncaissement;
   banque?: string;
   numeroCheque?: string;

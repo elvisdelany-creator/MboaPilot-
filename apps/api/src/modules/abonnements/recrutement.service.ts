@@ -11,7 +11,7 @@ import { decrementerComposantsKit } from "../stock/stock.service.js";
 import { creerPaiement } from "../factures/paiement.repository.js";
 import { creerSuiviCommissionCanalplus } from "./suivi-commission-canalplus.repository.js";
 import { exigerNumeroSerieLibre, normaliserNumeroSerie } from "./numero-serie.js";
-import { verifierEncaissementSaisi, verifierTotalAttendu } from "../../lib/validation.js";
+import { verifierEncaissementSaisi, verifierTotalAttendu, lireNombrePeriodes } from "../../lib/validation.js";
 
 export interface RecruterAbonneParams {
   siteId: number;
@@ -38,6 +38,8 @@ export interface RecruterAbonneParams {
   // en FCFA déduit du prix de la formule (jamais du kit, qui a sa propre
   // règle de prix dynamique, 5.1.1)
   remise?: number;
+  // périodes de la formule payées en une fois (6 mois, un an) ; absent = une seule
+  nombrePeriodes?: number;
   // 6.5 : moyen de paiement de l'encaissement — comptant par défaut ; le
   // Mobile Money suit son propre parcours dédié (paiement-mobile), jamais ici
   modePaiement?: "CASH" | "CHEQUE" | "VIREMENT";
@@ -94,8 +96,10 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
 
   const remise = params.remise ?? 0;
   if (remise < 0) throw new Error("La remise ne peut pas être négative");
-  if (remise > formule.prix) throw new Error(`La remise (${remise}) dépasse le prix de la formule (${formule.prix})`);
-  exigerRemiseAutorisee(db, params.userId, remise, formule.prix);
+  const nombrePeriodes = lireNombrePeriodes(params.nombrePeriodes);
+  const prixFormule = formule.prix * nombrePeriodes;
+  if (remise > prixFormule) throw new Error(`La remise (${remise}) dépasse le prix de la formule (${prixFormule})`);
+  exigerRemiseAutorisee(db, params.userId, remise, prixFormule);
 
   const famille = db
     .select()
@@ -104,7 +108,7 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
     .get();
 
   const dateDebut = params.dateDebut ?? params.aujourdHui;
-  const dateFin = calculerDateFin(dateDebut, formule.dureeCycles, formule.modeDuree);
+  const dateFin = calculerDateFin(dateDebut, formule.dureeCycles * nombrePeriodes, formule.modeDuree);
 
   // 5.9 : alerte de capacité — un compte partagé streaming ne peut pas
   // accueillir plus d'écrans simultanés que sa limite fournisseur
@@ -154,13 +158,13 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
       .where(and(eq(schema.formuleOptionCompat.idFormule, formule.idFormule), eq(schema.formuleOptionCompat.idOption, idOption)))
       .get();
     if (!compat) throw new Error(`Option "${option.libelle}" non compatible avec la formule "${formule.libelle}"`);
-    return { idOption, prixApplique: compat.prixSurcharge ?? option.prix };
+    return { idOption, prixApplique: (compat.prixSurcharge ?? option.prix) * nombrePeriodes };
   });
   const prixOptions = optionsAppliquees.reduce((total, o) => total + o.prixApplique, 0);
 
   // La ligne formule garde son prix (CA par famille, remise 6.4) et la ligne
   // kit ne porte que le matériel : la somme des lignes égale le total facturé.
-  const prixFormuleApplique = formule.prix - remise;
+  const prixFormuleApplique = prixFormule - remise;
   const montantTotal = prixFormuleApplique + prixKitHorsFormule + prixOptions;
   verifierTotalAttendu(montantTotal, params.totalAttendu);
 
@@ -175,7 +179,7 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
     .get();
 
   db.insert(schema.ligneVente)
-    .values({ idFacture: facture.idFacture, numeroAbonnement: abonnement.numeroAbonnement, prixApplique: prixFormuleApplique, remise })
+    .values({ idFacture: facture.idFacture, numeroAbonnement: abonnement.numeroAbonnement, quantite: nombrePeriodes, prixApplique: prixFormuleApplique, remise })
     .run();
 
   if (kitRow) {
@@ -194,7 +198,7 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
 
   for (const o of optionsAppliquees) {
     db.insert(schema.ligneVente)
-      .values({ idFacture: facture.idFacture, idOption: o.idOption, numeroAbonnement: abonnement.numeroAbonnement, prixApplique: o.prixApplique })
+      .values({ idFacture: facture.idFacture, idOption: o.idOption, numeroAbonnement: abonnement.numeroAbonnement, quantite: nombrePeriodes, prixApplique: o.prixApplique })
       .run();
   }
 
@@ -222,7 +226,9 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
       (apporteurIdEffectif !== undefined ? trouverApporteur(db, apporteurIdEffectif)?.tauxCommissionDefaut : undefined) ??
       trouverTauxCommissionVendeurParSite(db, params.siteId) ??
       0;
-    commissionCanalplus = { montantCommission: Math.round((montantTotal * tauxPourMille) / 1000), dateFinProbatoire };
+    // payer d'avance ne multiplie pas la commission : sa base est le matériel plus une seule période de formule et d'options
+    const baseCommission = prixKitHorsFormule + Math.round((prixFormuleApplique + prixOptions) / nombrePeriodes);
+    commissionCanalplus = { montantCommission: Math.round((baseCommission * tauxPourMille) / 1000), dateFinProbatoire };
   }
 
   if (montantTotal === 0) {

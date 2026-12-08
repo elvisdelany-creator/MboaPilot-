@@ -128,6 +128,14 @@ le mode simulé en lançant MboaPilot avec la variable `MBOAPILOT_MOBILE_MONEY_S
 A4) ou `docs/liste-de-controle.pdf`. Ouverture, journée, clôture, sauvegarde, que faire en cas de problème : une case
 à cocher par geste, à garder près de l'ordinateur.
 
+### Corriger une vente, rembourser un client
+
+Réservé à l'administrateur et au gérant.
+
+- **Vente d'un client** : sa fiche, onglet **Facturation** → **Émettre un avoir**, ou **Annuler** en face d'un encaissement saisi par erreur.
+- **Vente sans client** : **Tableau de bord → Ventes sans client**. Les dernières sont affichées ; une plus ancienne se retrouve par le numéro porté sur son reçu.
+- **Argent à rendre** : après un avoir sans remboursement, la somme reste dans **Tableau de bord → À rembourser** (et sur la fiche du client) jusqu'à ce que vous cliquiez sur **Rembourser**. Elle sort alors de la caisse du jour.
+
 ## 5 bis. États de gestion
 
 L'entrée **États** de la navigation (Administrateur, Gérant et Comptable) donne l'**état des ventes** d'une période : un récapitulatif par jour, la répartition par famille d'activité et par mode de paiement, puis le détail facture par facture et les totaux (TTC net des avoirs, TVA, HT, encaissé, reste à payer).

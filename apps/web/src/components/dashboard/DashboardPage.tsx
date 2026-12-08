@@ -37,6 +37,7 @@ import { EvolutionCaChart } from "./EvolutionCaChart";
 import { AnnulerVenteEnAttenteDialog, LIBELLE_ANNULATION } from "./AnnulerVenteEnAttenteDialog";
 import { ConfirmerRapprochementDialog } from "@/components/clients/ConfirmerRapprochementDialog";
 import { ExportComptableCard } from "./ExportComptableCard";
+import { CorrectionsVentes } from "./CorrectionsVentes";
 import { BoutonRelanceWhatsApp } from "@/components/relance/BoutonRelanceWhatsApp";
 import type {
   AbonnementExpire,
@@ -458,6 +459,8 @@ export function DashboardPage({ onNaviguer, onReabonnerDepuisAlerte, onReabonner
               </ul>
             </div>
           )}
+
+          {peutAnnulerVentes && <CorrectionsVentes onModification={charger} />}
 
           {peutPiloter && virementsARapprocher.total > 0 && (
             <div className="mb-8">

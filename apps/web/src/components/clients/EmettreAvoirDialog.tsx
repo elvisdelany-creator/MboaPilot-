@@ -20,7 +20,7 @@ import { useAuth } from "@/lib/auth-context";
 import type { Facture } from "@/lib/types";
 
 interface Props {
-  facture: Facture | null;
+  facture: Pick<Facture, "idFacture"> | null;
   onFerme: () => void;
   onSucces: () => void;
 }
@@ -197,7 +197,7 @@ export function EmettreAvoirDialog({ facture, onFerme, onSucces }: Props) {
             </SelectContent>
           </Select>
           <p className="mt-1 text-xs text-muted-foreground">
-            Un remboursement s'enregistre avec l'avoir et se déduit de la caisse du jour. Sans remboursement, la facture reste à rembourser.
+            Un remboursement s'enregistre avec l'avoir et se déduit de la caisse du jour. Sans remboursement, la somme reste affichée « à rembourser » au tableau de bord et sur la fiche du client.
           </p>
         </div>
 

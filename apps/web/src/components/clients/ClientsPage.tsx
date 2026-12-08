@@ -55,6 +55,7 @@ import { EmettreAvoirDialog } from "./EmettreAvoirDialog";
 import { EncaisserSoldeDialog } from "./EncaisserSoldeDialog";
 import { AnnulerPaiementDialog } from "./AnnulerPaiementDialog";
 import { ResilierAbonnementDialog } from "./ResilierAbonnementDialog";
+import { RembourserDialog, type RemboursementCible } from "./RembourserDialog";
 import { ReprendreAbonneDialog } from "./ReprendreAbonneDialog";
 import { ConfirmerRapprochementDialog } from "./ConfirmerRapprochementDialog";
 import type { Abonne, AbonnementAvecFormule, CatalogueFamille, DossierSavDetaille, Facture, Fiche360, InfosEntreprise, Paiement } from "@/lib/types";
@@ -136,6 +137,8 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
   const [avoirCible, setAvoirCible] = useState<Facture | null>(null);
   // 6.4 point 5, 9.4 : facture dont le solde restant dû est encaissé — depuis l'onglet Facturation
   const [soldeCible, setSoldeCible] = useState<Facture | null>(null);
+  // 6.4 : argent dû au client après un avoir, rendu plus tard
+  const [remboursementCible, setRemboursementCible] = useState<RemboursementCible | null>(null);
   // 9.1, 11.5 : paiement mal saisi à annuler — depuis l'onglet Facturation
   const [paiementCible, setPaiementCible] = useState<Paiement | null>(null);
   const [rapprochementCible, setRapprochementCible] = useState<Paiement | null>(null);
@@ -683,6 +686,22 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                                     )}
                                   </div>
                                 )}
+                                {f.type === "VENTE" && solde < 0 && (
+                                  <div className="flex items-center justify-between gap-2 pl-3">
+                                    <p className="text-xs font-medium text-alert-j1-fg">À rembourser : {formateurFcfa.format(-solde)} FCFA</p>
+                                    {peutEmettreAvoir && (
+                                      <Button
+                                        variant="link"
+                                        size="sm"
+                                        className="no-print h-8 w-fit cursor-pointer gap-1 px-2 text-xs"
+                                        onClick={() => setRemboursementCible({ idFacture: f.idFacture, montantARembourser: -solde })}
+                                      >
+                                        <Wallet className="size-3" />
+                                        Rembourser
+                                      </Button>
+                                    )}
+                                  </div>
+                                )}
                                 {f.type === "VENTE" && f.statut === "VALIDEE" && !lectureSeule && (
                                   <Button
                                     variant="outline"
@@ -878,6 +897,14 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
         }}
       />
 
+      <RembourserDialog
+        cible={remboursementCible}
+        onFerme={() => setRemboursementCible(null)}
+        onSucces={() => {
+          setRemboursementCible(null);
+          if (idSelectionne !== null) rechargerFiche(idSelectionne);
+        }}
+      />
       <EncaisserSoldeDialog
         facture={soldeCible}
         solde={soldeCible ? soldeFacture(soldeCible) : 0}

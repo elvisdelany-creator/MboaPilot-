@@ -216,6 +216,47 @@ export async function emettreAvoirRequete(token: string, idFacture: number, payl
   return lireJson<AvoirResultat>(reponse);
 }
 
+// 6.4 : argent encore dû au client après un avoir, et son remboursement plus tard
+export type ModeRemboursement = "CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY";
+
+export interface FactureARembourser {
+  idFacture: number;
+  dateCreation: string;
+  client: string | null;
+  montantARembourser: number;
+}
+
+export async function chargerARembourser(token: string): Promise<FactureARembourser[]> {
+  const reponse = await appelerServeur(`${BASE}/factures/a-rembourser`, { headers: headersAuth(token) });
+  return lireJson<FactureARembourser[]>(reponse);
+}
+
+export async function rembourserFactureRequete(token: string, idFacture: number, payload: { mode: ModeRemboursement; montant: number }): Promise<{ montantRembourse: number; resteARembourser: number }> {
+  const reponse = await appelerServeur(`${BASE}/factures/${idFacture}/remboursements`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headersAuth(token) },
+    body: JSON.stringify(payload),
+  });
+  return lireJson<{ montantRembourse: number; resteARembourser: number }>(reponse);
+}
+
+// ventes du comptoir sans client : aucune fiche ne les montre
+export interface VenteSansClient {
+  idFacture: number;
+  dateCreation: string;
+  montantTotal: number;
+  montantAvoirs: number; // négatif, 0 sans avoir
+  montantARembourser: number;
+  paiements: Paiement[];
+  lignes: { libelle: string; quantite: number }[];
+}
+
+export async function chargerVentesSansClient(token: string, numero: string): Promise<VenteSansClient[]> {
+  const filtre = numero === "" ? "" : `?numero=${encodeURIComponent(numero)}`;
+  const reponse = await appelerServeur(`${BASE}/factures/sans-client${filtre}`, { headers: headersAuth(token) });
+  return lireJson<VenteSansClient[]>(reponse);
+}
+
 // 6.4 point 5, 9.4 : encaissement complémentaire sur le solde restant dû d'une facture
 export interface EncaisserSoldePayload {
   userId: number;

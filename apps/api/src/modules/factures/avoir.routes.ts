@@ -6,6 +6,7 @@ import { siteAutorise } from "../auth/auth.plugin.js";
 import * as schema from "../../db/schema.js";
 import { creerAvoir, listerLignesFacture, type LigneAvoirInput, type RemboursementAvoirInput } from "./avoir.service.js";
 import { construireRecuFacture } from "./recu.service.js";
+import { listerARembourser, listerVentesSansClient, rembourserFacture, type RemboursementInput } from "./remboursement.service.js";
 import { encaisserSoldeFacture, type EncaisserSoldeParams } from "./paiement-complementaire.service.js";
 import { annulerPaiement } from "./annulation-paiement.service.js";
 import { annulerFactureEnAttente, listerVentesEnAttente } from "./annulation-facture.service.js";
@@ -152,6 +153,47 @@ export function registerAvoirRoutes(app: FastifyInstance, db: Db, guards: RouteG
       }
     }
   );
+
+  // 6.4 : après un avoir, l'argent payé en trop reste dû au client — la liste de ce qui reste à rendre, et le remboursement fait plus tard,
+  // aux mêmes rôles que l'avoir
+  app.get("/api/v1/factures/a-rembourser", { preHandler: [guards.authRequis, guards.gestionAvoirs] }, async (request, reply) => {
+    reply.code(200).send(listerARembourser(db, request.user.siteId));
+  });
+
+  app.post<{ Params: { idFacture: string }; Body: RemboursementInput }>(
+    "/api/v1/factures/:idFacture/remboursements",
+    { preHandler: [guards.authRequis, guards.gestionAvoirs] },
+    async (request, reply) => {
+      const idFacture = Number(request.params.idFacture);
+      const facture = db.select().from(schema.facture).where(eq(schema.facture.idFacture, idFacture)).get();
+      if (facture && !siteAutorise(request.user, facture.siteId)) {
+        reply.code(403).send(ERREUR_SITE_FACTURE);
+        return;
+      }
+      try {
+        // l'auteur est celui du jeton, jamais un champ de la requête
+        const { mode, montant } = request.body;
+        reply.code(201).send(rembourserFacture(db, { idFacture, remboursement: { mode, montant }, userId: request.user.idUser }));
+      } catch (erreur) {
+        envoyerErreur(reply, erreur);
+      }
+    }
+  );
+
+  // les ventes du comptoir sans client n'ont pas de fiche : on les retrouve ici pour les corriger
+  app.get<{ Querystring: { numero?: string } }>("/api/v1/factures/sans-client", { preHandler: [guards.authRequis, guards.gestionAvoirs] }, async (request, reply) => {
+    const numero = request.query.numero === undefined ? undefined : Number(request.query.numero);
+    if (numero !== undefined && !Number.isInteger(numero)) {
+      reply.code(200).send([]);
+      return;
+    }
+    reply.code(200).send(
+      listerVentesSansClient(db, request.user.siteId, numero).map((vente) => ({
+        ...vente,
+        lignes: listerLignesFacture(db, vente.idFacture).map((l) => ({ libelle: l.libelle, quantite: l.quantite })),
+      }))
+    );
+  });
 
   // 6.5 : virements encaissés et pas encore retrouvés sur le relevé — la liste de travail du rapprochement, même rôles que sa confirmation
   app.get(

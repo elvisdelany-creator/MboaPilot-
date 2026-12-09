@@ -9,7 +9,7 @@ import { QrCode } from "@/components/ui/qr-code";
 import { cn } from "@/lib/utils";
 import { useFormatImpression } from "./format-impression";
 import { useImagePromo } from "./use-image-promo";
-import { FeuilleA5x2, SelecteurFormatImpression, type DocumentA5 } from "./impression-a5x2";
+import { FeuilleA5x2, SelecteurFormatImpression, libelleTauxTva, type DocumentA5 } from "./impression-a5x2";
 import type { InfosEntreprise } from "@/lib/types";
 
 export interface LigneRecu {
@@ -60,6 +60,12 @@ interface Props {
 const formateurFcfa = new Intl.NumberFormat("fr-FR");
 const formateurDateHeure = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
 const formateurDateCourte = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short" });
+// « Espèces », ou « Espèces, Mobile Money » si la facture a été réglée de plusieurs façons
+function payePar(recu: { modePaiement: keyof typeof LIBELLE_MODE_PAIEMENT; paiements?: { mode: keyof typeof LIBELLE_MODE_PAIEMENT }[] }): string {
+  const modes = recu.paiements && recu.paiements.length > 0 ? recu.paiements.map((p) => p.mode) : [recu.modePaiement];
+  return [...new Set(modes)].map((m) => LIBELLE_MODE_PAIEMENT[m]).join(", ");
+}
+
 const LIBELLE_MODE_PAIEMENT: Record<"CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY", string> = {
   CASH: "Comptant",
   CHEQUE: "Chèque",
@@ -144,12 +150,10 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
       ? { titre: "DUPLICATA", detail: `Réimprimé le ${formateurDateHeure.format(lireDateServeur(duplicata.reimprimeLe))} — ne remplace pas l'original` }
       : undefined,
     lignes: recu.lignes,
-    detailsTotal: taxeApplicable
-      ? [
-          { libelle: "Total HT", montant: montantHT },
-          { libelle: "dont TVA", montant: montantTaxe },
-        ]
-      : undefined,
+    payePar: payePar(recu),
+    tva: taxeApplicable
+      ? { applicable: true, ht: montantHT, taxe: montantTaxe, tauxLibelle: libelleTauxTva(infosEntreprise?.entreprise.tauxTva ?? null) }
+      : { applicable: false, mentionNonApplicable: !infosEntreprise?.entreprise.tauxTva },
     libelleTotal: `Total${taxeApplicable ? " TTC" : ""}`,
     total: recu.total,
     devise,

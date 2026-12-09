@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import type { InfosEntreprise } from "@/lib/types";
 import type { LigneRecu } from "./RecuVentePrintable";
 import { useFormatImpression } from "./format-impression";
-import { FeuilleA5x2, SelecteurFormatImpression, type DocumentA5 } from "./impression-a5x2";
+import { FeuilleA5x2, SelecteurFormatImpression, libelleTauxTva, type DocumentA5 } from "./impression-a5x2";
 
 interface Props {
   infosEntreprise: InfosEntreprise | null;
@@ -31,7 +31,8 @@ const formateurDateHeure = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short"
 export function FactureProFormaPrintable({ infosEntreprise, logoUrl, nomClient, lignes, total, onRetour }: Props) {
   // 6.1, 8.8 : mention informative de la composition du total, comme sur le ticket (6.7)
   const tauxTva = infosEntreprise?.entreprise.tauxTva ?? null;
-  const montantHT = tauxTva !== null ? Math.round((total * 10000) / (10000 + tauxTva)) : total;
+  const assujetti = tauxTva !== null && tauxTva > 0;
+  const montantHT = assujetti && tauxTva !== null ? Math.round((total * 10000) / (10000 + tauxTva)) : total;
   const montantTaxe = total - montantHT;
 
   const [format, changerFormat] = useFormatImpression();
@@ -47,14 +48,10 @@ export function FactureProFormaPrintable({ infosEntreprise, logoUrl, nomClient, 
     client: nomClient || undefined,
     bandeau: { titre: "PRO-FORMA", detail: "Document sans valeur comptable" },
     lignes,
-    detailsTotal:
-      tauxTva !== null
-        ? [
-            { libelle: "Total HT", montant: montantHT },
-            { libelle: `dont TVA ${(tauxTva / 100).toString().replace(".", ",")} %`, montant: montantTaxe },
-          ]
-        : undefined,
-    libelleTotal: `Total estimé${tauxTva !== null ? " TTC" : ""}`,
+    tva: assujetti
+      ? { applicable: true, ht: montantHT, taxe: montantTaxe, tauxLibelle: libelleTauxTva(tauxTva) }
+      : { applicable: false, mentionNonApplicable: true },
+    libelleTotal: `Total estimé${assujetti ? " TTC" : ""}`,
     total,
     devise,
     note: AVERTISSEMENT,

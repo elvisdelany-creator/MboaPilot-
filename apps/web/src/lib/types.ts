@@ -12,6 +12,8 @@ export interface Abonne {
   adresse: string | null;
   telephone: string;
   apporteurId: number | null;
+  // n° d'abonné attribué par CANAL+ (unique, définitif) ; null tant que CANAL+ ne l'a pas communiqué
+  numeroAbonneCanal: string | null;
   dateCreation: string;
 }
 

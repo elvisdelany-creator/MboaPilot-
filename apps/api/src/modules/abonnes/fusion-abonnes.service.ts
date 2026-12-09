@@ -31,6 +31,11 @@ export function fusionnerAbonnes(db: Db, params: FusionnerAbonnesParams) {
     throw new Error("Les deux fiches doivent appartenir au même site pour être fusionnées");
   }
 
+  // le n° d'abonné CANAL+ est unique : deux clients qui ont chacun le leur sont deux abonnés CANAL+, pas un doublon
+  if (principal.numeroAbonneCanal && doublon.numeroAbonneCanal && principal.numeroAbonneCanal !== doublon.numeroAbonneCanal) {
+    throw new Error("Ces deux clients ont chacun un n° d'abonné CANAL+ différent : ce ne sont pas des doublons");
+  }
+
   db.transaction((tx) => {
     tx.update(schema.abonnement).set({ idAbonne: params.idAbonnePrincipal }).where(eq(schema.abonnement.idAbonne, params.idAbonneDoublon)).run();
     tx.update(schema.facture).set({ idAbonne: params.idAbonnePrincipal }).where(eq(schema.facture.idAbonne, params.idAbonneDoublon)).run();
@@ -48,6 +53,10 @@ export function fusionnerAbonnes(db: Db, params: FusionnerAbonnesParams) {
       .run();
 
     tx.delete(schema.abonne).where(eq(schema.abonne.idAbonne, params.idAbonneDoublon)).run();
+    // le doublon supprimé libère son numéro : le principal le reprend s'il n'en avait pas
+    if (!principal.numeroAbonneCanal && doublon.numeroAbonneCanal) {
+      tx.update(schema.abonne).set({ numeroAbonneCanal: doublon.numeroAbonneCanal }).where(eq(schema.abonne.idAbonne, params.idAbonnePrincipal)).run();
+    }
   });
 
   return { idAbonnePrincipal: params.idAbonnePrincipal, idAbonneDoublon: params.idAbonneDoublon };

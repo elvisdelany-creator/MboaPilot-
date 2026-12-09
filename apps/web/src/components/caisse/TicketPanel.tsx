@@ -37,6 +37,10 @@ interface Props {
   decodeurDejaPossede: boolean;
   numeroSerie: string;
   onChangerNumeroSerie: (numeroSerie: string) => void;
+  // recrutement CANAL+ d'un client qui n'a pas encore son n° d'abonné : la case est facultative, le numéro pouvant arriver plus tard
+  afficherNumeroAbonneCanal: boolean;
+  numeroAbonneCanal: string;
+  onChangerNumeroAbonneCanal: (numero: string) => void;
   // 3.2.2, 5.4.2 : options complémentaires compatibles avec la formule
   // sélectionnée (déjà filtrées par CaissePage)
   optionsCompatibles: OptionCompatible[];
@@ -83,6 +87,9 @@ export function TicketPanel({
   numeroSerie,
   decodeurDejaPossede,
   onChangerNumeroSerie,
+  afficherNumeroAbonneCanal,
+  numeroAbonneCanal,
+  onChangerNumeroAbonneCanal,
   optionsCompatibles,
   idsOptionsSelectionnees,
   onChangerOptionsSelectionnees,
@@ -252,6 +259,23 @@ export function TicketPanel({
               onChange={(e) => onChangerNumeroSerie(e.target.value)}
               placeholder={kitSelectionne ? "Ex. SN-GLOBALZ-00123" : "Numéro inscrit sur son décodeur"}
               className="mt-1"
+            />
+          </div>
+        )}
+
+        {afficherNumeroAbonneCanal && (
+          <div className="mt-3">
+            <Label htmlFor="ticket-numero-abonne-canal" className="text-sm font-normal text-muted-foreground">
+              N° d'abonné CANAL+ (optionnel, donné par CANAL+ après le recrutement)
+            </Label>
+            <Input
+              id="ticket-numero-abonne-canal"
+              value={numeroAbonneCanal}
+              maxLength={30}
+              autoComplete="off"
+              onChange={(e) => onChangerNumeroAbonneCanal(e.target.value)}
+              placeholder="À saisir plus tard sur la fiche du client si inconnu"
+              className="mt-1 tabular-nums"
             />
           </div>
         )}

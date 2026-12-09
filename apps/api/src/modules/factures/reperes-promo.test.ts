@@ -51,15 +51,15 @@ beforeEach(async () => {
 });
 
 const recruter = () =>
-  reussir("POST", "/recrutements", { abonne: { nom: "Client", prenom: "Test", telephone: "677000100" }, idFormule, idKit, numeroSerie: "SN-4521", montantEncaisse: 1_000_000 });
+  reussir("POST", "/recrutements", { abonne: { nom: "Client", prenom: "Test", telephone: "677000100" }, idFormule, idKit, numeroSerie: "SN-4521", numeroAbonneCanal: "15290946", montantEncaisse: 1_000_000 });
 const reperes = (idFacture: number) => reussir("GET", `/factures/${idFacture}/reperes`);
 
 describe("repères d'une facture", () => {
-  it("donne le n° abonné, le décodeur installé et l'échéance de l'abonnement", async () => {
+  it("donne le n° abonné CANAL+, le décodeur installé et l'échéance de l'abonnement", async () => {
     const recrutement = await recruter();
     const debut = jourDouala();
 
-    expect(await reperes(recrutement.idFacture)).toEqual({ numeroAbonne: 1, numerosDecodeur: ["SN-4521"], numerosCarte: [], dateFin: calculerDateFin(debut, 1, "STRICT_30J") });
+    expect(await reperes(recrutement.idFacture)).toEqual({ numeroAbonne: "15290946", numerosDecodeur: ["SN-4521"], numerosCarte: [], dateFin: calculerDateFin(debut, 1, "STRICT_30J") });
   });
 
   it("suit le réabonnement et le décodeur remplacé", async () => {
@@ -77,7 +77,7 @@ describe("repères d'une facture", () => {
     const comptoir = await reussir("POST", "/ventes", { lignes: [{ idProduit: idCable, quantite: 1 }], montantEncaisse: 3000 });
     const vide = { numerosDecodeur: [], numerosCarte: [], dateFin: null };
 
-    expect(await reperes(avecClient.idFacture)).toEqual({ numeroAbonne: 1, ...vide });
+    expect(await reperes(avecClient.idFacture)).toEqual({ numeroAbonne: "15290946", ...vide });
     expect(await reperes(comptoir.idFacture)).toEqual({ numeroAbonne: null, ...vide });
   });
 
@@ -112,7 +112,7 @@ describe("promotion en cours", () => {
 
     await imprimerTicket(db, fournisseur, { siteId, ticket });
 
-    for (const attendu of ["N° abonné : 1", "N° décodeur : SN-4521", "Échéance abonnement : ", "Noël : décodeur offert", "Jusqu"]) expect(imprime).toContain(attendu);
+    for (const attendu of ["N° abonné : 15290946", "N° décodeur : SN-4521", "Échéance abonnement : ", "Noël : décodeur offert", "Jusqu"]) expect(imprime).toContain(attendu);
     expect(imprime).not.toContain("FAUX");
     expect(imprime).not.toContain("FAUSSE");
 

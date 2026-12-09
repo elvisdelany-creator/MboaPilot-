@@ -6,6 +6,7 @@ import { modifierAbonne, rechercherAbonnes, trouverAbonne, type ModifierAbonneIn
 import { construireFiche360 } from "./fiche-360.service.js";
 import { fusionnerAbonnes, type FusionnerAbonnesParams } from "./fusion-abonnes.service.js";
 import { anonymiserAbonne } from "./anonymisation.service.js";
+import { definirNumeroAbonneCanal, NumeroAbonneCanalPrisError, numeroAbonneCanalDe } from "./numero-abonne-canal.service.js";
 import { enregistrerRelanceWhatsApp, type EnregistrerRelanceWhatsAppParams } from "../notifications/notification.service.js";
 import { envoyerErreur } from "../../lib/erreurs-api.js";
 
@@ -128,6 +129,37 @@ export function registerAbonnesRoutes(
       try {
         reply.code(200).send(modifierAbonne(db, idAbonne, request.body));
       } catch (erreur) {
+        envoyerErreur(reply, erreur);
+      }
+    }
+  );
+
+  // n° d'abonné attribué par CANAL+ : la caisse le saisit quand il manque ; il ne change jamais, donc corriger un numéro enregistré revient à
+  // l'encadrement (une faute de frappe, tracée au journal)
+  app.post<{ Params: { idAbonne: string }; Body: { numero: unknown } }>(
+    "/api/v1/abonnes/:idAbonne/numero-canal",
+    { preHandler: [guards.authRequis, guards.ventes] },
+    async (request, reply) => {
+      const idAbonne = Number(request.params.idAbonne);
+      const abonne = trouverAbonne(db, idAbonne);
+      if (abonne && !siteAutorise(request.user, abonne.siteId)) {
+        reply.code(403).send(ERREUR_SITE_ABONNE);
+        return;
+      }
+      const encadrement = request.user.role === "ADMINISTRATEUR" || request.user.role === "GERANT";
+      const actuel = numeroAbonneCanalDe(db, idAbonne);
+      const saisie = typeof request.body?.numero === "string" ? request.body.numero.replace(/\s+/g, "").toUpperCase() : request.body?.numero;
+      if (actuel && !encadrement && saisie !== actuel) {
+        reply.code(403).send({ erreur: "Un n° d'abonné CANAL+ est déjà enregistré : seul un gérant ou un administrateur peut le corriger" });
+        return;
+      }
+      try {
+        reply.code(200).send(definirNumeroAbonneCanal(db, { idAbonne, numero: request.body?.numero, userId: request.user.idUser }));
+      } catch (erreur) {
+        if (erreur instanceof NumeroAbonneCanalPrisError) {
+          reply.code(409).send({ erreur: erreur.message });
+          return;
+        }
         envoyerErreur(reply, erreur);
       }
     }

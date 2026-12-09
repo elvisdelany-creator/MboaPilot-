@@ -2,8 +2,9 @@ import { and, asc, eq, isNotNull } from "drizzle-orm";
 import type { ReperesFacture } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
+import { numeroAbonneCanalDe } from "../abonnes/numero-abonne-canal.service.js";
 
-// 3.2.2, 6.7 : repères que le client retrouve sur sa facture — son numéro d'abonné, le matériel installé aujourd'hui sur l'abonnement
+// 3.2.2, 6.7 : repères que le client retrouve sur sa facture — son n° d'abonné CANAL+ (absent tant que CANAL+ ne l'a pas donné), le matériel installé aujourd'hui sur l'abonnement
 // vendu et la fin de la période payée. Lus en base, jamais repris de ce qu'enverrait la caisse.
 export function reperesFacture(db: Db, idFacture: number): ReperesFacture {
   const facture = db.select().from(schema.facture).where(eq(schema.facture.idFacture, idFacture)).get();
@@ -23,7 +24,7 @@ export function reperesFacture(db: Db, idFacture: number): ReperesFacture {
   const series = (type: string) => materiels.filter((m) => m.typeMateriel === type && m.numeroSerie).map((m) => m.numeroSerie!);
 
   return {
-    numeroAbonne: facture.idAbonne,
+    numeroAbonne: facture.idAbonne === null ? null : numeroAbonneCanalDe(db, facture.idAbonne),
     numerosDecodeur: series("DECODEUR"),
     numerosCarte: series("CARTE_ACCES"),
     dateFin: abonnement?.dateFin ?? null,

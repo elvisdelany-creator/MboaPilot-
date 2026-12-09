@@ -169,6 +169,16 @@ export async function chargerReperesFacture(token: string, idFacture: number): P
   return lireJson<ReperesFacture>(reponse);
 }
 
+// n° d'abonné attribué par CANAL+ : saisi une fois reçu, corrigé seulement par l'encadrement
+export async function definirNumeroAbonneCanalRequete(token: string, idAbonne: number, numero: string): Promise<{ numeroAbonneCanal: string }> {
+  const reponse = await appelerServeur(`${BASE}/abonnes/${idAbonne}/numero-canal`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headersAuth(token) },
+    body: JSON.stringify({ numero }),
+  });
+  return lireJson<{ numeroAbonneCanal: string }>(reponse);
+}
+
 // 3.2.2, 7.1 : saisie ou correction du numéro de décodeur d'un abonnement, sans vente
 export async function definirNumeroDecodeurRequete(token: string, numeroAbonnement: number, numeroSerie: string): Promise<{ numeroSerie: string }> {
   const reponse = await appelerServeur(`${BASE}/abonnements/${numeroAbonnement}/decodeur`, {
@@ -511,6 +521,8 @@ export interface RecruterPayload {
   idKit?: number;
   // 3.2.2, 7.1 : numéro de série du matériel installé (décodeur), lié au kit
   numeroSerie?: string;
+  // n° d'abonné CANAL+, s'il est déjà connu au moment de la vente
+  numeroAbonneCanal?: string;
   // 3.2.2, 5.4.2 : options complémentaires (ex. Option English Plus)
   idsOptions?: number[];
   montantEncaisse: number;

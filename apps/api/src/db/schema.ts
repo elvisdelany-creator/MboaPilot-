@@ -153,9 +153,13 @@ export const abonne = sqliteTable("abonne", {
   // non modifiable après création sans droit administrateur (6.3) — appliqué
   // dans abonnes.routes.ts (PATCH /api/v1/abonnes/:idAbonne)
   apporteurId: integer("apporteur_id").references(() => sousDistributeur.idApporteur),
+  // n° d'abonné attribué par CANAL+ après le recrutement : unique, jamais modifié (seule une correction de l'encadrement, tracée) ; NULL
+  // tant que CANAL+ ne l'a pas communiqué. Distinct de idAbonne, numéro interne de MboaPilot.
+  numeroAbonneCanal: text("numero_abonne_canal"),
   dateCreation: text("date_creation").notNull().default(now),
 }, (t) => ({
   telephoneIdx: index("idx_abonne_telephone").on(t.telephone),
+  numeroAbonneCanalIdx: uniqueIndex("uq_abonne_numero_abonne_canal").on(t.numeroAbonneCanal),
 }));
 
 export const familleAbonnement = sqliteTable("famille_abonnement", {

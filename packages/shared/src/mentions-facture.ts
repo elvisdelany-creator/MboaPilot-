@@ -4,7 +4,8 @@
 export const MESSAGE_PROMO_MAX = 300;
 
 export interface ReperesFacture {
-  numeroAbonne: number | null;
+  // n° d'abonné attribué par CANAL+ ; null tant qu'il n'est pas connu (la ligne n'est alors pas imprimée)
+  numeroAbonne: string | null;
   numerosDecodeur: string[];
   numerosCarte: string[];
   // fin de la période payée (AAAA-MM-JJ) ; null pour une vente sans abonnement

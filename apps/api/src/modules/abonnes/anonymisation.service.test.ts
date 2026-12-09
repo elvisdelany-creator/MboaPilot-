@@ -4,6 +4,7 @@ import { creerDbTest, type Db } from "../../test-utils/db.js";
 import { creerAbonne, trouverAbonne } from "./abonne.repository.js";
 import { recruterAbonne } from "../abonnements/recrutement.service.js";
 import { anonymiserAbonne } from "./anonymisation.service.js";
+import { definirNumeroAbonneCanal } from "./numero-abonne-canal.service.js";
 import * as schema from "../../db/schema.js";
 
 let db: Db;
@@ -80,6 +81,22 @@ describe("anonymiserAbonne (11.3)", () => {
     expect(JSON.parse(audit[0].valeurAvant!).champsEffaces).toEqual(
       expect.arrayContaining(["nom", "prenom", "telephone", "email", "numeroCni", "adresse"])
     );
+  });
+
+  // le n° d'abonné CANAL+ identifie la personne chez l'opérateur : il s'efface de la fiche, et ne survit pas non plus dans le journal où sa saisie
+  // et ses corrections avaient été tracées
+  it("efface le n° d'abonné CANAL+ de la fiche et du journal des saisies", () => {
+    const abonne = creerAbonne(db, { siteId, nom: "Nga Ndongo", prenom: "Valentin", telephone: "690000000" });
+    definirNumeroAbonneCanal(db, { idAbonne: abonne.idAbonne, numero: "15290946", userId });
+    definirNumeroAbonneCanal(db, { idAbonne: abonne.idAbonne, numero: "15290947", userId });
+
+    const resultat = anonymiserAbonne(db, { idAbonne: abonne.idAbonne, userId });
+
+    expect(resultat.numeroAbonneCanal).toBeNull();
+    const journal = JSON.stringify(db.select().from(schema.journalAudit).where(eq(schema.journalAudit.tableCible, "abonne")).all());
+    expect(journal).not.toContain("15290946");
+    expect(journal).not.toContain("15290947");
+    expect(db.select().from(schema.journalAudit).where(eq(schema.journalAudit.tableCible, "abonne")).all()).toHaveLength(3);
   });
 
   it("rejette un abonné inconnu", () => {

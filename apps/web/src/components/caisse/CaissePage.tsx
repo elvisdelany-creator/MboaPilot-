@@ -98,6 +98,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
   const [idsOptionsSelectionnees, setIdsOptionsSelectionnees] = useState<number[]>([]);
   // 3.2.2, 7.1 : numéro de série du décodeur/carte d'accès installé (recrutement uniquement)
   const [numeroSerie, setNumeroSerie] = useState("");
+  const [numeroAbonneCanal, setNumeroAbonneCanal] = useState("");
   // 6.4, 7.1 : "remise ponctuelle" sur le prix de la formule
   const [remise, setRemise] = useState(0);
   // périodes payées d'avance (6 mois, un an) : attachées à la formule et au client pour lesquels elles ont été choisies, jamais reportées
@@ -383,6 +384,15 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
   // recrutement sans kit dans une famille qui vend du matériel : le numéro du décodeur du client se saisit quand même
   const decodeurDejaPossede =
     !abonnementARenouveler && !kitSelectionne && formuleSelectionnee !== null && (familles.find((f) => f.idFamille === formuleSelectionnee.idFamille)?.kits.length ?? 0) > 0;
+  // n° d'abonné CANAL+ : proposé au recrutement d'un client qui n'en a pas encore ; repart de zéro quand on change de client
+  const peutSaisirNumeroAbonneCanal =
+    !abonnementARenouveler &&
+    formuleSelectionnee !== null &&
+    familles.find((f) => f.idFamille === formuleSelectionnee.idFamille)?.libelle === "CANAL+" &&
+    !(abonneSelectionne !== null && "idAbonne" in abonneSelectionne && abonneSelectionne.numeroAbonneCanal);
+  useEffect(() => {
+    setNumeroAbonneCanal("");
+  }, [abonneSelectionne]);
   const nombrePeriodes = formuleSelectionnee && duree?.cle === cleDuree(formuleSelectionnee, abonneSelectionne) ? duree.nombre : 1;
   const choisirDuree = (nombre: number) => formuleSelectionnee && setDuree({ cle: cleDuree(formuleSelectionnee, abonneSelectionne), nombre });
 
@@ -695,6 +705,7 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
             abonne: "idAbonne" in abonneSelectionne ? { idAbonne: abonneSelectionne.idAbonne } : abonneSelectionne,
             idFormule: formuleSelectionnee.idFormule,
             idKit: kitSelectionne?.idKit,
+            numeroAbonneCanal: peutSaisirNumeroAbonneCanal && numeroAbonneCanal.trim() ? numeroAbonneCanal.trim() : undefined,
             numeroSerie: (kitSelectionne || decodeurDejaPossede) && numeroSerie.trim() ? numeroSerie.trim() : undefined,
             idsOptions: idsOptionsSelectionnees.length > 0 ? idsOptionsSelectionnees : undefined,
             montantEncaisse,
@@ -855,6 +866,9 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
                 numeroSerie={numeroSerie}
                 decodeurDejaPossede={decodeurDejaPossede}
                 onChangerNumeroSerie={setNumeroSerie}
+                afficherNumeroAbonneCanal={peutSaisirNumeroAbonneCanal}
+                numeroAbonneCanal={numeroAbonneCanal}
+                onChangerNumeroAbonneCanal={setNumeroAbonneCanal}
                 optionsCompatibles={optionsCompatibles}
                 idsOptionsSelectionnees={idsOptionsSelectionnees}
                 onChangerOptionsSelectionnees={setIdsOptionsSelectionnees}

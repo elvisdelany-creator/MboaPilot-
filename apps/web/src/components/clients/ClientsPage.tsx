@@ -56,6 +56,7 @@ import { EncaisserSoldeDialog } from "./EncaisserSoldeDialog";
 import { AnnulerPaiementDialog } from "./AnnulerPaiementDialog";
 import { ResilierAbonnementDialog } from "./ResilierAbonnementDialog";
 import { NumeroDecodeurDialog, type DecodeurCible } from "./NumeroDecodeurDialog";
+import { NumeroAbonneCanalDialog, type NumeroAbonneCanalCible } from "./NumeroAbonneCanalDialog";
 import { RembourserDialog, type RemboursementCible } from "./RembourserDialog";
 import { ReprendreAbonneDialog } from "./ReprendreAbonneDialog";
 import { ConfirmerRapprochementDialog } from "./ConfirmerRapprochementDialog";
@@ -131,6 +132,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
   const [anonymiserCible, setAnonymiserCible] = useState<Abonne | null>(null);
   const [echangeMaterielCible, setEchangeMaterielCible] = useState<number | null>(null);
   const [decodeurCible, setDecodeurCible] = useState<DecodeurCible | null>(null);
+  const [numeroCanalCible, setNumeroCanalCible] = useState<NumeroAbonneCanalCible | null>(null);
   const [changerFormuleCible, setChangerFormuleCible] = useState<AbonnementAvecFormule | null>(null);
   // 4.3 : abonnement ACTIF à résilier (action manuelle, état terminal)
   const [resiliationCible, setResiliationCible] = useState<AbonnementAvecFormule | null>(null);
@@ -313,6 +315,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
   function onActionAbonnementReussie() {
     setEchangeMaterielCible(null);
     setDecodeurCible(null);
+    setNumeroCanalCible(null);
     setChangerFormuleCible(null);
     setResiliationCible(null);
     if (idSelectionne !== null) rechargerFiche(idSelectionne);
@@ -430,6 +433,11 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                       Client n° {fiche.abonne.idAbonne} · {fiche.abonne.telephone}
                       {fiche.abonne.email ? ` · ${fiche.abonne.email}` : ""}
                     </p>
+                    {fiche.abonne.numeroAbonneCanal && (
+                      <p className="text-sm text-foreground">
+                        N° abonné CANAL+ : <span className="font-medium tabular-nums">{fiche.abonne.numeroAbonneCanal}</span>
+                      </p>
+                    )}
                     {fiche.abonne.adresse && <p className="text-sm text-muted-foreground">{fiche.abonne.adresse}</p>}
                     {fiche.abonne.numeroCni && <p className="text-sm text-muted-foreground">CNI : {fiche.abonne.numeroCni}</p>}
                     {fiche.apporteur && <p className="mt-1 text-sm text-muted-foreground">Apporteur d'affaires : {fiche.apporteur.nom}</p>}
@@ -444,6 +452,16 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                     <Button variant="outline" size="sm" className="cursor-pointer gap-1" onClick={() => setModifierOuvert(true)}>
                       <Pencil className="size-4" />
                       Modifier
+                    </Button>
+                  )}
+                  {!lectureSeule && fiche.abonnements.some((a) => a.familleLibelle === "CANAL+") && (!fiche.abonne.numeroAbonneCanal || peutEmettreAvoir) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="cursor-pointer"
+                      onClick={() => setNumeroCanalCible({ idAbonne: fiche.abonne.idAbonne, nomClient: `${fiche.abonne.prenom} ${fiche.abonne.nom}`, numero: fiche.abonne.numeroAbonneCanal ?? "" })}
+                    >
+                      {fiche.abonne.numeroAbonneCanal ? "Corriger le n° abonné CANAL+" : "Saisir le n° abonné CANAL+"}
                     </Button>
                   )}
                   {peutFusionner && (
@@ -945,6 +963,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
         }}
       />
 
+      <NumeroAbonneCanalDialog cible={numeroCanalCible} onFerme={() => setNumeroCanalCible(null)} onSucces={onActionAbonnementReussie} />
       <NumeroDecodeurDialog cible={decodeurCible} onFerme={() => setDecodeurCible(null)} onSucces={onActionAbonnementReussie} />
 
       <EchangeMaterielDialog

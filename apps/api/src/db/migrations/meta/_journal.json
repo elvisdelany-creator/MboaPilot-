@@ -295,6 +295,13 @@
       "when": 1796759916084,
       "tag": "0041_promotion_facture",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1796842390664,
+      "tag": "0042_numero_abonne_canal",
+      "breakpoints": true
     }
   ]
 }

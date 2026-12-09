@@ -11,6 +11,7 @@ import { decrementerComposantsKit } from "../stock/stock.service.js";
 import { creerPaiement } from "../factures/paiement.repository.js";
 import { creerSuiviCommissionCanalplus } from "./suivi-commission-canalplus.repository.js";
 import { exigerNumeroSerieLibre, normaliserNumeroSerie } from "./numero-serie.js";
+import { appliquerNumeroAbonneCanalAuRecrutement } from "../abonnes/numero-abonne-canal.service.js";
 import { verifierEncaissementSaisi, verifierTotalAttendu, lireNombrePeriodes } from "../../lib/validation.js";
 
 export interface RecruterAbonneParams {
@@ -25,6 +26,8 @@ export interface RecruterAbonneParams {
   // (recrutement TV satellite avec matériel physique, pas un compte streaming)
   typeMateriel?: string; // ex. DECODEUR, PARABOLE, CARTE_ACCES — "DECODEUR" par défaut
   numeroSerie?: string;
+  // n° d'abonné attribué par CANAL+, s'il est déjà connu au moment de la vente (sinon saisi plus tard sur la fiche du client)
+  numeroAbonneCanal?: string;
   // 3.2.2, 5.4.2 : options complémentaires (ex. Option English Plus) —
   // chacune doit être compatible avec la formule choisie (formule_option_compat)
   idsOptions?: number[];
@@ -83,6 +86,10 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
     "idAbonne" in params.abonne
       ? params.abonne.idAbonne
       : creerAbonne(db, { siteId: params.siteId, ...params.abonne, apporteurId: params.apporteurId }).idAbonne;
+
+  if (params.numeroAbonneCanal !== undefined && params.numeroAbonneCanal !== null && String(params.numeroAbonneCanal).trim() !== "") {
+    appliquerNumeroAbonneCanalAuRecrutement(db, { idAbonne, numero: params.numeroAbonneCanal, userId: params.userId });
+  }
 
   if ("idAbonne" in params.abonne && apporteurIdEffectif === undefined) {
     const abonneExistant = db.select().from(schema.abonne).where(eq(schema.abonne.idAbonne, idAbonne)).get();

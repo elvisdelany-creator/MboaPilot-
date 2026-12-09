@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { trouverAbonne } from "./abonne.repository.js";
@@ -42,13 +42,29 @@ export function anonymiserAbonne(db: Db, params: AnonymiserAbonneParams) {
     // droit à l'oubli. Journaliser ici les valeurs effacées viderait le droit
     // de suppression de son sens : la fiche personnelle survivrait en clair,
     // indéfiniment, dans une autre table consultable par l'encadrement (11.5).
+    // le n° d'abonné CANAL+ tracé à sa saisie ou à sa correction identifie la personne chez l'opérateur : il est retiré de ces lignes du journal
+    // (la ligne et son auteur restent, seul le numéro disparaît)
+    const saisies = db
+      .select()
+      .from(schema.journalAudit)
+      .where(and(eq(schema.journalAudit.tableCible, "abonne"), eq(schema.journalAudit.idCible, String(params.idAbonne))))
+      .all();
+    for (const ligne of saisies) {
+      if (!ligne.valeurAvant?.includes("numeroAbonneCanal") && !ligne.valeurApres?.includes("numeroAbonneCanal")) continue;
+      const efface = JSON.stringify({ numeroAbonneCanal: "effacé" });
+      db.update(schema.journalAudit)
+        .set({ valeurAvant: ligne.valeurAvant ? efface : null, valeurApres: ligne.valeurApres ? efface : null })
+        .where(eq(schema.journalAudit.idAudit, ligne.idAudit))
+        .run();
+    }
+
     db.insert(schema.journalAudit)
       .values({
         utilisateurId: params.userId,
         action: "SUPPRESSION",
         tableCible: "abonne",
         idCible: String(params.idAbonne),
-        valeurAvant: JSON.stringify({ champsEffaces: ["nom", "prenom", "telephone", "email", "numeroCni", "adresse"] }),
+        valeurAvant: JSON.stringify({ champsEffaces: ["nom", "prenom", "telephone", "email", "numeroCni", "adresse", "numeroAbonneCanal"] }),
       })
       .run();
 
@@ -67,6 +83,7 @@ export function anonymiserAbonne(db: Db, params: AnonymiserAbonneParams) {
         email: null,
         numeroCni: null,
         adresse: null,
+        numeroAbonneCanal: null,
       })
       .where(eq(schema.abonne.idAbonne, params.idAbonne))
       .returning()

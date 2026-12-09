@@ -3727,6 +3727,7 @@ describe("Module gestion des utilisateurs, rôles et sites (8.7)", () => {
   // 8.7, 11.2 : aucun moyen n'existait de changer le mot de passe d'un
   // compte existant — un employé qui l'oublie doit pouvoir en recevoir un
   // nouveau sans que son compte (et son historique) soit recréé
+  // 5 hachages de mot de passe (volontairement lents) : au-delà des 5 s par défaut quand la suite complète occupe la machine
   it("un administrateur réinitialise le mot de passe d'un compte, qui peut alors se connecter avec le nouveau", async () => {
     const app = buildApp(db, { jwtSecret: JWT_SECRET_TEST });
     const tokenAdmin = await connecterAdmin(app);
@@ -3753,7 +3754,7 @@ describe("Module gestion des utilisateurs, rôles et sites (8.7)", () => {
 
     const nouveauReussit = await app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { identifiant: "vnga", motDePasse: "nouveau-motdepasse" } });
     expect(nouveauReussit.statusCode).toBe(200);
-  });
+  }, 20_000);
 
   it("un caissier ne peut pas réinitialiser un mot de passe (403)", async () => {
     const app = buildApp(db, { jwtSecret: JWT_SECRET_TEST });

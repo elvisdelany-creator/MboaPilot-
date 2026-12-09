@@ -54,13 +54,26 @@ function insererAbonnements(idAbonne: number, dateFin: string, nombre: number, s
   })();
 }
 
-// La durée se mesure contre une référence prise sur la même machine au même moment : un seuil en millisecondes dépendrait de la charge
-// (la suite complète lance une centaine de fichiers de tests en parallèle).
-// Coût de la lecture de tous les abonnements actifs (ce que faisait le job chaque jour avant de ne lire que les concernés)
-function dureeLecturePleine(): number {
-  const debut = performance.now();
-  db.select().from(schema.abonnement).where(eq(schema.abonnement.statut, "ACTIF")).all();
-  return performance.now() - debut;
+// Ce qui compte n'est pas la durée (elle dépend de la charge de la machine : la suite complète lance une centaine de fichiers en parallèle)
+// mais le NOMBRE DE LIGNES lues : avant, le job relisait tous les abonnements actifs chaque jour ; maintenant, seuls les quelques-uns concernés.
+// Compteur branché sur les lectures de la base (all/get/iterate), indépendant du temps.
+function compterLignesLues(): { lues: () => number; arreter: () => void } {
+  const client = db.$client;
+  const prepareOrigine = client.prepare.bind(client);
+  let total = 0;
+  const envelopper = (instruction: any): any =>
+    new Proxy(instruction, {
+      get(cible, propriete) {
+        const valeur = Reflect.get(cible, propriete, cible);
+        if (propriete === "all") return (...args: unknown[]) => { const lignes = valeur.apply(cible, args) as unknown[]; total += lignes.length; return lignes; };
+        if (propriete === "get") return (...args: unknown[]) => { const ligne = valeur.apply(cible, args); if (ligne !== undefined) total += 1; return ligne; };
+        if (propriete === "iterate") return function* (...args: unknown[]) { for (const ligne of valeur.apply(cible, args)) { total += 1; yield ligne; } };
+        if (propriete === "raw") return (...args: unknown[]) => { valeur.apply(cible, args); return envelopper(cible); };
+        return typeof valeur === "function" ? valeur.bind(cible) : valeur;
+      },
+    });
+  (client as any).prepare = (sql: string) => envelopper(prepareOrigine(sql));
+  return { lues: () => total, arreter: () => { (client as any).prepare = prepareOrigine; } };
 }
 
 const statuts = () => db.$client.prepare("SELECT statut, count(*) AS n FROM abonnement GROUP BY statut ORDER BY statut").all() as { statut: string; n: number }[];
@@ -110,15 +123,20 @@ describe("executerJobQuotidien : volume", () => {
     insererAbonnements(abonne, decalerJour(AUJOURDHUI, 1), 4); // J-1
     insererAbonnements(abonne, decalerJour(AUJOURDHUI, 7), 3); // J-7
 
-    const lecturePleine = dureeLecturePleine();
-    const debut = performance.now();
-    const resultat = executerJobQuotidien(db, AUJOURDHUI);
-    const duree = performance.now() - debut;
+    // le compteur est d'abord étalonné sur la lecture pleine que faisait l'ancien job : il doit bien voir les 30 012 lignes
+    const compteur = compterLignesLues();
+    db.select().from(schema.abonnement).where(eq(schema.abonnement.statut, "ACTIF")).all();
+    const lecturePleine = compteur.lues();
+    expect(lecturePleine).toBeGreaterThanOrEqual(30_012);
 
+    const avant = compteur.lues();
+    const resultat = executerJobQuotidien(db, AUJOURDHUI);
+    const lignesLuesParLeJob = compteur.lues() - avant;
+    compteur.arreter();
 
     expect(resultat).toMatchObject({ abonnementsExpires: 0, alertesCreees: 12, notificationsTentees: 12 });
-    // avant : le job relisait les 30 000 abonnements (durée au moins égale à cette lecture) ; après : seuls les 12 concernés
-    expect(duree, `durée du job : ${Math.round(duree)} ms, lecture de tous les abonnements : ${Math.round(lecturePleine)} ms`).toBeLessThan(lecturePleine * 0.5);
+    // avant : le job relisait les 30 000 abonnements ; après : seuls les 12 concernés (et leurs alertes, clients, etc.), loin de 30 000
+    expect(lignesLuesParLeJob, `lignes lues par le job : ${lignesLuesParLeJob}, lecture pleine : ${lecturePleine}`).toBeLessThan(lecturePleine * 0.05);
     // rejouer le même jour ne fait rien de plus
     expect(executerJobQuotidien(db, AUJOURDHUI)).toMatchObject({ abonnementsExpires: 0, alertesCreees: 0, notificationsTentees: 0 });
   });

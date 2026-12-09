@@ -6321,11 +6321,11 @@ describe("GET /api/v1/entreprise : un apporteur ne reçoit que l'essentiel", () 
     expect(JSON.stringify(corps)).not.toContain("192.168.1.50");
   });
 
-  it("un caissier garde tous les réglages dont la caisse a besoin", async () => {
+  it("un caissier garde les réglages dont la caisse a besoin, mais pas le taux de commission vendeur", async () => {
     const { corps } = await entreprise("caissier1");
 
     expect(corps.entreprise.plafondRemiseCaissierPourcent).toBe(15);
-    expect(corps.entreprise.tauxCommissionVendeurDefaut).toBe(100);
+    expect(corps.entreprise.tauxCommissionVendeurDefaut).toBeNull();
     expect(corps.site.imprimanteHote).toBe("192.168.1.50");
   });
 });

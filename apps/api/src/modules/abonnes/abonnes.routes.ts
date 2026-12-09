@@ -144,7 +144,9 @@ export function registerAbonnesRoutes(
         return;
       }
       try {
-        reply.code(200).send(construireFiche360(db, idAbonne));
+        const fiche = construireFiche360(db, idAbonne);
+        // le caissier n'a aucun écran de commissions : montants et statuts restent à l'encadrement
+        reply.code(200).send(request.user.role === "CAISSIER" ? { ...fiche, commissionsCanalplus: [] } : fiche);
       } catch (erreur) {
         envoyerErreur(reply, erreur);
       }

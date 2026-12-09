@@ -36,7 +36,12 @@ export function registerEntrepriseRoutes(app: FastifyInstance, db: Db, dossierLo
     // un apporteur est un partenaire externe : identité de l'entreprise et politique de mot de passe (sa fenêtre de changement de
     // mot de passe) seulement — ni taux de commission interne, ni plafond de remise, ni durées de conservation, ni adresse
     // réseau de l'imprimante du site
-    reply.code(200).send(request.user.role === "APPORTEUR" ? reduireInfosPourApporteur(infos) : infos);
+    if (request.user.role === "APPORTEUR") {
+      reply.code(200).send(reduireInfosPourApporteur(infos));
+      return;
+    }
+    // le taux de commission vendeur sert au calcul côté serveur ; le caissier n'a pas à le lire
+    reply.code(200).send(request.user.role === "CAISSIER" ? { ...infos, entreprise: { ...infos.entreprise, tauxCommissionVendeurDefaut: null } } : infos);
   });
 
   app.patch<{ Body: ModifierEntrepriseInput }>(

@@ -23,7 +23,8 @@ export function registerApporteursRoutes(
       reply.code(200).send(apporteurs.filter((a) => a.idApporteur === request.user.idApporteur));
       return;
     }
-    reply.code(200).send(apporteurs);
+    // le caissier choisit un apporteur au recrutement : il n'a pas besoin du taux de commission négocié
+    reply.code(200).send(request.user.role === "CAISSIER" ? apporteurs.map((a) => ({ ...a, tauxCommissionDefaut: null })) : apporteurs);
   });
 
   app.post<{ Body: CreerApporteurInput }>(

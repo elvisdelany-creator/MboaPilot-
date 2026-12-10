@@ -1,3 +1,4 @@
+import { numeroFactureDe } from "../factures/numero-facture.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { creerDbTest, type Db } from "../../test-utils/db.js";
 import * as schema from "../../db/schema.js";
@@ -50,7 +51,7 @@ describe("exporterJournalVentesCsv", () => {
     expect(nombre).toBe(1);
     expect(lignes(csv)).toEqual([
       ["Date", "N° facture", "Type", "Facture d'origine", "N° client", "Client", "Détail", "Total TTC", "dont TVA", "Total HT", "Encaissé", "Reste à payer"],
-      ["03/11/2026", String(f.idFacture), "Vente", "", String(idAbonne), "Marie Ngo", "1 × EVASION + 2 × Câble HDMI", "11900", "1900", "10000", "10000", "1900"],
+      ["03/11/2026", numeroFactureDe(db, f.idFacture), "Vente", "", String(idAbonne), "Marie Ngo", "1 × EVASION + 2 × Câble HDMI", "11900", "1900", "10000", "10000", "1900"],
     ]);
   });
 
@@ -81,7 +82,7 @@ describe("exporterJournalVentesCsv", () => {
     const { csv, nombre } = exporterJournalVentesCsv(db, siteId, PERIODE);
 
     expect(nombre).toBe(1);
-    expect(lignes(csv)[1][1]).toBe(String(dedans.idFacture));
+    expect(lignes(csv)[1][1]).toBe(numeroFactureDe(db, dedans.idFacture));
   });
 
   // une vente à 23h30 UTC le 31/10 est une vente de 00h30 le 1er novembre à Douala (UTC+1) : le chiffre d'affaires du tableau de bord
@@ -112,9 +113,9 @@ describe("exporterJournalVentesCsv", () => {
     const avoir = facture({ type: "AVOIR", factureOrigineId: origine.idFacture, montantTotal: -2500, montantTaxe: -399, dateCreation: "2026-11-05 10:00:00" });
     paiement(origine.idFacture, { montant: -2500, datePaiement: "2026-11-05 10:01:00" });
 
-    const ligne = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).find((l) => l[1] === String(avoir.idFacture))!;
+    const ligne = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).find((l) => l[1] === numeroFactureDe(db, avoir.idFacture))!;
 
-    expect(ligne.slice(2, 4)).toEqual(["Avoir", String(origine.idFacture)]);
+    expect(ligne.slice(2, 4)).toEqual(["Avoir", numeroFactureDe(db, origine.idFacture)]);
     expect(ligne.slice(7)).toEqual(["-2500", "-399", "-2101", "0", "0"]);
   });
 
@@ -126,7 +127,7 @@ describe("exporterJournalVentesCsv", () => {
     facture({ type: "AVOIR", factureOrigineId: origine.idFacture, montantTotal: -2500, montantTaxe: -399, dateCreation: "2026-11-05 10:00:00" });
     paiement(origine.idFacture, { montant: -2500, datePaiement: "2026-11-05 10:01:00" });
 
-    const ligne = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).find((l) => l[1] === String(origine.idFacture))!;
+    const ligne = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).find((l) => l[1] === numeroFactureDe(db, origine.idFacture))!;
 
     expect(ligne.slice(7)).toEqual(["11900", "1900", "10000", "9400", "0"]);
   });
@@ -135,7 +136,7 @@ describe("exporterJournalVentesCsv", () => {
     const origine = facture();
     facture({ type: "AVOIR", factureOrigineId: origine.idFacture, montantTotal: -11900, montantTaxe: -1900, dateCreation: "2026-12-04 10:00:00" });
 
-    const ligne = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).find((l) => l[1] === String(origine.idFacture))!;
+    const ligne = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).find((l) => l[1] === numeroFactureDe(db, origine.idFacture))!;
 
     expect(ligne[11]).toBe("0");
   });
@@ -145,7 +146,7 @@ describe("exporterJournalVentesCsv", () => {
     paiement(origine.idFacture, { montant: 11900 });
     facture({ type: "AVOIR", factureOrigineId: origine.idFacture, montantTotal: -2500, montantTaxe: -399, dateCreation: "2026-11-05 10:00:00" });
 
-    const ligne = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).find((l) => l[1] === String(origine.idFacture))!;
+    const ligne = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).find((l) => l[1] === numeroFactureDe(db, origine.idFacture))!;
 
     expect(ligne[11]).toBe("-2500");
   });
@@ -163,9 +164,9 @@ describe("exporterJournalVentesCsv", () => {
     const tard = facture({ dateCreation: "2026-11-20 09:00:00" });
     const tot = facture({ dateCreation: "2026-11-02 09:00:00" });
 
-    const ids = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).slice(1).map((l) => Number(l[1]));
+    const ids = lignes(exporterJournalVentesCsv(db, siteId, PERIODE).csv).slice(1).map((l) => l[1]);
 
-    expect(ids).toEqual([tot.idFacture, tard.idFacture]);
+    expect(ids).toEqual([numeroFactureDe(db, tot.idFacture), numeroFactureDe(db, tard.idFacture)]);
   });
 
   it("nomme l'option d'un abonnement et le kit vendu", () => {
@@ -193,7 +194,7 @@ describe("exporterJournalEncaissementsCsv", () => {
     expect(nombre).toBe(1);
     expect(lignes(csv)).toEqual([
       ["Date", "Heure", "N° paiement", "N° facture", "Client", "Mode", "Montant", "Banque", "Référence", "Rapprochement", "Encaissé par"],
-      ["03/11/2026", "10:05", String(p.idPaiement), String(f.idFacture), "Marie Ngo", "Virement", "11900", "Afriland", "VIR-001", "En attente", "Paul Nga"],
+      ["03/11/2026", "10:05", String(p.idPaiement), numeroFactureDe(db, f.idFacture), "Marie Ngo", "Virement", "11900", "Afriland", "VIR-001", "En attente", "Paul Nga"],
     ]);
   });
 

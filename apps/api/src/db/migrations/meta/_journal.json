@@ -302,6 +302,20 @@
       "when": 1796842390664,
       "tag": "0042_numero_abonne_canal",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1796900620651,
+      "tag": "0043_numero_facture",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1796900973990,
+      "tag": "0044_civilite_client",
+      "breakpoints": true
     }
   ]
 }

@@ -69,7 +69,7 @@ describe("état des ventes au-delà de 5 000 factures", () => {
     expect(reponse.statusCode).toBe(200);
     const lignes = reponse.body.split("\r\n");
 
-    const lignesDeFacture = lignes.filter((l) => /^\d{2}\/\d{2}\/\d{4};\d+;(Vente|Avoir);/.test(l));
+    const lignesDeFacture = lignes.filter((l) => /^\d{2}\/\d{2}\/\d{4};\d{4}-\d+;(Vente|Avoir);/.test(l));
     expect(lignesDeFacture).toHaveLength(6 + NOMBRE_INSEREES);
     expect(lignes.some((l) => l.startsWith("Avertissement"))).toBe(false);
     expect(reponse.body).not.toContain("Infinity");

@@ -145,6 +145,7 @@ export async function chargerFiche360(token: string, idAbonne: number): Promise<
 // 6.7 : reçu d'une facture déjà encaissée, reconstitué par le serveur pour être réimprimé (DUPLICATA)
 export interface RecuFactureServeur {
   idFacture: number;
+  numeroFacture?: string;
   dateHeure: string;
   numeroAbonnement: number | null;
   lignes: { libelle: string; montant: number }[];
@@ -248,6 +249,7 @@ export type ModeRemboursement = "CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY";
 
 export interface FactureARembourser {
   idFacture: number;
+  numeroFacture?: string;
   dateCreation: string;
   client: string | null;
   montantARembourser: number;
@@ -270,6 +272,7 @@ export async function rembourserFactureRequete(token: string, idFacture: number,
 // ventes du comptoir sans client : aucune fiche ne les montre
 export interface VenteSansClient {
   idFacture: number;
+  numeroFacture?: string;
   dateCreation: string;
   montantTotal: number;
   montantAvoirs: number; // négatif, 0 sans avoir
@@ -298,6 +301,7 @@ export interface EncaisserSoldePayload {
 
 export interface EncaisserSoldeResultat {
   idFacture: number;
+  numeroFacture?: string;
   montantEncaisse: number;
   soldeRestant: number;
   statutFacture: "VALIDEE";
@@ -317,6 +321,7 @@ export type TypeVenteEnAttente = "PRODUITS" | "ABONNEMENT" | "REABONNEMENT" | "C
 
 export interface VenteEnAttente {
   idFacture: number;
+  numeroFacture?: string;
   dateCreation: string;
   montantTotal: number;
   client: string | null;
@@ -346,6 +351,7 @@ export async function annulerVenteEnAttenteRequete(token: string, idFacture: num
 // montant) — opération destructrice, journalisée côté serveur
 export interface AnnulerPaiementResultat {
   idFacture: number;
+  numeroFacture?: string;
   totalPaye: number;
   statutFacture: "BROUILLON" | "VALIDEE";
 }
@@ -408,6 +414,7 @@ export async function telechargerEtatVentes(token: string, format: "pdf" | "csv"
 export interface VirementARapprocher {
   idPaiement: number;
   idFacture: number;
+  numeroFacture?: string;
   montant: number;
   banque: string | null;
   referenceVirement: string | null;
@@ -434,6 +441,7 @@ export async function confirmerRapprochementRequete(token: string, idPaiement: n
 }
 
 export interface ModifierAbonnePayload {
+  civilite?: "M" | "MME" | null;
   nom?: string;
   prenom?: string;
   telephone?: string;
@@ -577,6 +585,7 @@ export interface CreerVentePayload {
 
 export interface VenteResultat {
   idFacture: number;
+  numeroFacture?: string;
   jetonVerification: string;
   statutFacture: "BROUILLON" | "VALIDEE";
   montantTotal: number;
@@ -1058,6 +1067,7 @@ export async function transfererStockRequete(token: string, payload: TransfererS
 // 6.6 : paiement mobile (Orange Money et extensible)
 export interface InitierPaiementMobilePayload {
   idFacture: number;
+  numeroFacture?: string;
   numeroTelephone: string;
   montant: number;
   parcours: ParcoursPaiementMobile;
@@ -1687,6 +1697,7 @@ export interface TicketImpressionPayload {
   dateHeure: string;
   // 6.4 : seul le ticket d'une facture validée (au moins un encaissement) s'imprime
   idFacture: number;
+  numeroFacture?: string;
 }
 
 export async function imprimerTicketEscPosRequete(token: string, payload: TicketImpressionPayload): Promise<{ imprime: boolean }> {

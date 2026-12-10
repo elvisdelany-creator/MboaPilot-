@@ -37,20 +37,20 @@ describe("lienWhatsApp", () => {
 });
 
 describe("messageAbonnementExpire", () => {
-  const base = { entreprise: "Boutique Akwa", libelleAbonnement: "CANAL+ EVASION", numeroAbonnement: 12, dateFin: "30/10/2026" };
+  const base = { entreprise: "Boutique Akwa", famille: "CANAL+", formule: "EVASION", client: { prenom: "Jean", nom: "NGA" }, dateFin: "30/10/2026" };
 
   it("dit qui écrit, quel abonnement, la date d'expiration, et invite à se réabonner", () => {
-    expect(messageAbonnementExpire(base)).toBe("Boutique Akwa : votre abonnement CANAL+ EVASION n°12 a expiré le 30/10/2026. Réabonnez-vous pour retrouver vos chaînes.");
+    expect(messageAbonnementExpire(base)).toBe("Boutique Akwa : Jean NGA, vos programmes CANAL+ vous attendent ! Votre formule EVASION a expiré le 30/10/2026. Réabonnez-vous et retrouvez vos chaînes.");
   });
 
   it("sans nom de boutique, commence par une majuscule", () => {
-    expect(messageAbonnementExpire({ ...base, entreprise: "  " }).startsWith("Votre abonnement CANAL+ EVASION")).toBe(true);
+    expect(messageAbonnementExpire({ ...base, entreprise: "  " }).startsWith("Jean NGA, vos programmes CANAL+")).toBe(true);
   });
 });
 
 describe("liens de relance prêts à ouvrir", () => {
   it("échéance : le même texte que le SMS de relance (sans la ligne de contact, inutile sur WhatsApp), vers le client", () => {
-    const donnees = { entreprise: "Boutique Akwa", libelleAbonnement: "CANAL+ EVASION", numeroAbonnement: 12, dateFin: "30/10/2026", joursRestants: 3, rang: 2 as const };
+    const donnees = { entreprise: "Boutique Akwa", famille: "CANAL+", formule: "EVASION", client: { prenom: "Jean", nom: "NGA" }, dateFin: "30/10/2026", joursRestants: 3, rang: 2 as const };
 
     const lien = lienWhatsAppRelanceEcheance({ ...donnees, telephone: "677 00 00 00" });
 
@@ -59,29 +59,29 @@ describe("liens de relance prêts à ouvrir", () => {
   });
 
   it("abonnement expiré : message de reconquête vers le client", () => {
-    const lien = lienWhatsAppAbonnementExpire({ entreprise: "Boutique Akwa", libelleAbonnement: "CANAL+ EVASION", numeroAbonnement: 12, dateFin: "30/10/2026", telephone: "+237 699 11 22 33" });
+    const lien = lienWhatsAppAbonnementExpire({ entreprise: "Boutique Akwa", famille: "CANAL+", formule: "EVASION", client: { prenom: "Jean", nom: "NGA" }, dateFin: "30/10/2026", telephone: "+237 699 11 22 33" });
 
     expect(lien).toContain("https://wa.me/237699112233?text=");
     expect(new URL(lien!).searchParams.get("text")).toContain("a expiré le 30/10/2026");
   });
 
   it("null quand le numéro du client n'est pas utilisable (le bouton est alors grisé)", () => {
-    expect(lienWhatsAppRelanceEcheance({ entreprise: "B", libelleAbonnement: "X", numeroAbonnement: 1, dateFin: "01/01/2026", joursRestants: 1, rang: 1, telephone: "n/a" })).toBeNull();
+    expect(lienWhatsAppRelanceEcheance({ entreprise: "B", famille: "X", formule: "Y", client: { prenom: "", nom: "Z" }, dateFin: "01/01/2026", joursRestants: 1, rang: 1, telephone: "n/a" })).toBeNull();
   });
 });
 
 // Depuis la fiche du client : le gérant relance un abonnement précis, sans passer par la liste du tableau de bord. Le texte et le type de relance
 // dépendent de l'état réel de l'abonnement ce jour-là, pas seulement de son statut enregistré (le traitement de nuit peut ne pas être passé).
 describe("relanceAbonnement", () => {
-  const base = { entreprise: "Next Services", libelleAbonnement: "CANAL+ EVASION", numeroAbonnement: 6, aujourdHui: "2026-11-16" };
+  const base = { entreprise: "Next Services", famille: "CANAL+", formule: "EVASION", client: { prenom: "Jean", nom: "NGA" }, aujourdHui: "2026-11-16" };
 
   it("un abonnement actif qui arrive à échéance : relance d'échéance, avec le délai dit en clair", () => {
     const relance = relanceAbonnement({ ...base, statut: "ACTIF", dateFin: "2026-11-19" });
     expect(relance?.evenement).toBe("ALERTE_ECHEANCE");
     expect(relance?.message).toBe(
-      messageRelanceEcheance({ entreprise: "Next Services", libelleAbonnement: "CANAL+ EVASION", numeroAbonnement: 6, dateFin: "19/11/2026", joursRestants: 3, rang: 2 }),
+      messageRelanceEcheance({ entreprise: "Next Services", famille: "CANAL+", formule: "EVASION", client: { prenom: "Jean", nom: "NGA" }, dateFin: "19/11/2026", joursRestants: 3, rang: 2 }),
     );
-    expect(relance?.message).toContain("dans 3 jours");
+    expect(relance?.message).toContain("plus que 3 jours");
   });
 
   it.each([
@@ -97,8 +97,9 @@ describe("relanceAbonnement", () => {
     expect(relance?.message).toBe(
       messageRelanceEcheance({
         entreprise: "Next Services",
-        libelleAbonnement: "CANAL+ EVASION",
-        numeroAbonnement: 6,
+        famille: "CANAL+",
+        formule: "EVASION",
+        client: { prenom: "Jean", nom: "NGA" },
         dateFin: dateFin.split("-").reverse().join("/"),
         joursRestants: jours,
         rang: rang as 1 | 2 | 3,
@@ -110,7 +111,7 @@ describe("relanceAbonnement", () => {
     const relance = relanceAbonnement({ ...base, statut: "EXPIRE", dateFin: "2026-11-10" });
     expect(relance).toEqual({
       evenement: "ABONNEMENT_EXPIRE",
-      message: messageAbonnementExpire({ entreprise: "Next Services", libelleAbonnement: "CANAL+ EVASION", numeroAbonnement: 6, dateFin: "10/11/2026" }),
+      message: messageAbonnementExpire({ entreprise: "Next Services", famille: "CANAL+", formule: "EVASION", client: { prenom: "Jean", nom: "NGA" }, dateFin: "10/11/2026" }),
     });
   });
 

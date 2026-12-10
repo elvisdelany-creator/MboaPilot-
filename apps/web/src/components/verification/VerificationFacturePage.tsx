@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { lireDateServeur } from "@mboapilot/shared";
+import { numeroDeFacture, lireDateServeur } from "@mboapilot/shared";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { chargerVerificationFacture } from "@/lib/api";
 import { Card } from "@/components/ui/card";
@@ -69,7 +69,7 @@ export function VerificationFacturePage() {
                 {resultat.facture.statut === "VALIDEE" ? "Document authentique" : resultat.facture.annulee ? "Facture annulée" : "Facture non encaissée"}
               </p>
               <p className="text-sm text-muted-foreground">
-                {resultat.facture.type === "AVOIR" ? "Avoir" : "Facture"} n° {resultat.facture.idFacture} — {resultat.entreprise.nom}
+                {resultat.facture.type === "AVOIR" ? "Avoir" : "Facture"} n° {numeroDeFacture(resultat.facture)} — {resultat.entreprise.nom}
               </p>
               {resultat.facture.statut !== "VALIDEE" && (
                 <p className="text-sm font-medium text-card-foreground">

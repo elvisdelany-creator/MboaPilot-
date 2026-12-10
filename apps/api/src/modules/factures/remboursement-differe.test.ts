@@ -125,7 +125,7 @@ describe("ventes sans client", () => {
     for (let i = 0; i < 11; i++) await vendre(1);
 
     expect(await reussir("gerant", "GET", "/factures/sans-client")).toHaveLength(10);
-    expect(await reussir("gerant", "GET", `/factures/sans-client?numero=${premiere.idFacture}`)).toMatchObject([{ idFacture: premiere.idFacture }]);
+    expect(await reussir("gerant", "GET", `/factures/sans-client?numero=${premiere.numeroFacture}`)).toMatchObject([{ idFacture: premiere.idFacture }]);
     expect(await reussir("gerant", "GET", "/factures/sans-client?numero=999")).toEqual([]);
   });
 });

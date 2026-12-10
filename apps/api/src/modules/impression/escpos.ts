@@ -10,6 +10,7 @@ export interface TicketEscPosInput {
   site: { nom: string; adresse: string | null } & CoordonneesBoutique;
   operation: string;
   numeroAbonnement: number | null;
+  numeroFacture?: string;
   lignes: LigneTicketEscPos[];
   total: number;
   montantTaxe: number;
@@ -91,6 +92,7 @@ export function construireTicketEscPos(donnees: TicketEscPosInput): Buffer {
   morceaux.push(centrer(false), separateur());
   morceaux.push(ligne(formateurDateHeure.format(new Date(donnees.dateHeure))));
   morceaux.push(ligne(donnees.numeroAbonnement !== null ? `${donnees.operation} — abonnement n° ${donnees.numeroAbonnement}` : donnees.operation));
+  if (donnees.numeroFacture) morceaux.push(ligne(`Facture N° ${donnees.numeroFacture}`));
   for (const repere of donnees.reperes ?? []) morceaux.push(ligne(repere));
   morceaux.push(separateur());
 

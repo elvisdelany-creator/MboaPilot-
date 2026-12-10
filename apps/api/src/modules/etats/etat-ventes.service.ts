@@ -165,7 +165,7 @@ function sectionDetail(journal: LigneJournalVentes[], limite: number): SectionEt
     titre: "Détail facture par facture",
     colonnes: [
       { cle: "date", libelle: "Date", type: "date", alignement: "gauche" },
-      { cle: "numero", libelle: "N°", type: "entier", alignement: "droite" },
+      { cle: "numero", libelle: "N°", type: "texte", alignement: "droite" },
       { cle: "type", libelle: "Type", type: "texte", alignement: "gauche", poids: 1.05 }, // « Annulation » tient sur une ligne
       { cle: "client", libelle: "Client", type: "texte", alignement: "gauche", poids: 1.3 },
       { cle: "detail", libelle: "Détail", type: "texte", alignement: "gauche", poids: 2 },
@@ -173,7 +173,7 @@ function sectionDetail(journal: LigneJournalVentes[], limite: number): SectionEt
       { cle: "encaisse", libelle: "Encaissé à ce jour", type: "fcfa", alignement: "droite" },
       { cle: "reste", libelle: "Reste à payer", type: "fcfa", alignement: "droite" },
     ],
-    lignes: journal.slice(0, limite).map((l) => [l.date, l.idFacture, LIBELLE_TYPE_JOURNAL[l.type], l.client, l.detail, l.totalTtc, l.encaisse, l.resteAPayer]),
+    lignes: journal.slice(0, limite).map((l) => [l.date, l.numero, LIBELLE_TYPE_JOURNAL[l.type], l.client, l.detail, l.totalTtc, l.encaisse, l.resteAPayer]),
     // le total d'un détail coupé tromperait : les totaux de la période (section dédiée) restent ceux de toutes les factures
     ...(tronque ? {} : { totaux: ["Total", "", "", "", "", somme(journal, "totalTtc"), somme(journal, "encaisse"), somme(journal, "resteAPayer")] }),
     messageVide: MESSAGE_AUCUNE_VENTE,

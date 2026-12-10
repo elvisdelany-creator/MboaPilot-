@@ -14,6 +14,7 @@ export interface Abonne {
   apporteurId: number | null;
   // n° d'abonné attribué par CANAL+ (unique, définitif) ; null tant que CANAL+ ne l'a pas communiqué
   numeroAbonneCanal: string | null;
+  civilite: "M" | "MME" | null;
   dateCreation: string;
 }
 
@@ -240,6 +241,7 @@ export interface EntreeJournalAudit {
 }
 
 export interface NouvelAbonne {
+  civilite?: "M" | "MME";
   nom: string;
   prenom: string;
   telephone: string;
@@ -249,6 +251,7 @@ export interface NouvelAbonne {
 export interface RecrutementResultat {
   numeroAbonnement: number;
   idFacture: number;
+  numeroFacture?: string;
   // 13.1 : "QR code de vérification sur factures et tickets"
   jetonVerification: string;
   statutFacture: "BROUILLON" | "VALIDEE";
@@ -289,6 +292,7 @@ export interface HistoriquePrixProduit {
 export interface EchangeMaterielResultat {
   idMateriel: number;
   idFacture: number;
+  numeroFacture?: string;
   jetonVerification: string;
   montantFacture: number;
   statutFacture: "BROUILLON" | "VALIDEE";
@@ -297,6 +301,7 @@ export interface EchangeMaterielResultat {
 export interface ChangerFormuleResultat {
   numeroAbonnement: number;
   idFacture: number;
+  numeroFacture?: string;
   jetonVerification: string;
   montantDifferentiel: number;
   statutFacture: "BROUILLON" | "VALIDEE";
@@ -433,6 +438,7 @@ export type StatutPaiementMobile = "INITIEE" | "EN_ATTENTE" | "REUSSIE" | "ECHOU
 export interface TransactionMobileMoney {
   idTransaction: number;
   idFacture: number;
+  numeroFacture?: string;
   parcours: ParcoursPaiementMobile;
   numeroTelephone: string;
   montant: number;
@@ -445,12 +451,14 @@ export interface TransactionMobileMoney {
 // 8.1 : fiche client 360°
 export interface Facture {
   idFacture: number;
+  numeroFacture?: string;
   siteId: number;
   idAbonne: number | null;
   statut: "BROUILLON" | "VALIDEE";
   // 6.4 : une facture de type AVOIR corrige une facture VENTE (factureOrigineId), montant négatif
   type: "VENTE" | "AVOIR";
   factureOrigineId: number | null;
+  numeroFactureOrigine?: string;
   montantTotal: number;
   creePar: number;
   dateCreation: string;
@@ -481,6 +489,7 @@ export interface AbonnementAvecFormule {
 export interface Paiement {
   idPaiement: number;
   idFacture: number;
+  numeroFacture?: string;
   mode: "CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY";
   montant: number;
   referenceTransaction: string | null;
@@ -555,6 +564,7 @@ export interface VerificationFacture {
   valide: true;
   facture: {
     idFacture: number;
+    numeroFacture?: string;
     dateCreation: string;
     type: "VENTE" | "AVOIR";
     statut: "BROUILLON" | "VALIDEE";

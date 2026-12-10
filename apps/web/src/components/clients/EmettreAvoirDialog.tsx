@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { chargerLignesFacture, emettreAvoirRequete, ErreurAuthentification, type LigneFacture } from "@/lib/api";
-import { montantAvoirLigne } from "@mboapilot/shared";
+import { numeroDeFacture, montantAvoirLigne } from "@mboapilot/shared";
 import { useAuth } from "@/lib/auth-context";
 import type { Facture } from "@/lib/types";
 
@@ -128,7 +128,7 @@ export function EmettreAvoirDialog({ facture, onFerme, onSucces }: Props) {
         <DialogHeader>
           <DialogTitle>Émettre un avoir</DialogTitle>
           <DialogDescription>
-            Facture n° {facture?.idFacture} — sélectionnez les lignes et quantités à créditer (6.4). Cette action est irréversible.
+            Facture n° {facture && numeroDeFacture(facture)} — sélectionnez les lignes et quantités à créditer (6.4). Cette action est irréversible.
           </DialogDescription>
         </DialogHeader>
 

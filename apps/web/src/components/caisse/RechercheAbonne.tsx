@@ -1,3 +1,4 @@
+import { ChampCivilite } from "@/components/clients/ChampCivilite";
 import { useEffect, useRef, useState } from "react";
 import { LIMITE_RESULTATS_RECHERCHE_ABONNES, MESSAGE_FORME_TELEPHONE, memeTelephone, telephoneValide } from "@mboapilot/shared";
 import { Search, UserPlus, X } from "lucide-react";
@@ -23,7 +24,7 @@ export function RechercheAbonne({ siteId, abonneSelectionne, onSelectionner }: P
   const [terme, setTerme] = useState("");
   const [resultats, setResultats] = useState<Abonne[]>([]);
   const [formulaireOuvert, setFormulaireOuvert] = useState(false);
-  const [nouveau, setNouveau] = useState({ nom: "", prenom: "", telephone: "" });
+  const [nouveau, setNouveau] = useState<{ civilite: "" | "M" | "MME"; nom: string; prenom: string; telephone: string }>({ civilite: "", nom: "", prenom: "", telephone: "" });
   const telephoneInvalide = nouveau.telephone.trim() !== "" && !telephoneValide(nouveau.telephone);
   // 7.1 : « si le client existe déjà (recherche par téléphone…), sa fiche existante est sélectionnée » — avant de créer, on cherche un client
   // qui a ce numéro et on le propose ; un numéro peut être partagé (famille), donc on ne bloque jamais
@@ -64,7 +65,7 @@ export function RechercheAbonne({ siteId, abonneSelectionne, onSelectionner }: P
 
   function fermerFormulaire() {
     setFormulaireOuvert(false);
-    setNouveau({ nom: "", prenom: "", telephone: "" });
+    setNouveau({ civilite: "", nom: "", prenom: "", telephone: "" });
     setIdApporteur(AUCUN_APPORTEUR);
     setDoublons([]);
   }
@@ -73,6 +74,7 @@ export function RechercheAbonne({ siteId, abonneSelectionne, onSelectionner }: P
     onSelectionner({
       nom: nouveau.nom.trim(),
       prenom: nouveau.prenom.trim(),
+      civilite: nouveau.civilite || undefined,
       telephone: nouveau.telephone.trim(),
       apporteurId: idApporteur === AUCUN_APPORTEUR ? undefined : Number(idApporteur),
     });
@@ -209,6 +211,7 @@ export function RechercheAbonne({ siteId, abonneSelectionne, onSelectionner }: P
                 className="mt-1"
               />
             </div>
+            <ChampCivilite id="nouveau-civilite" valeur={nouveau.civilite} onChange={(civilite) => setNouveau((n) => ({ ...n, civilite }))} />
             <div>
               <Label htmlFor="nouveau-prenom">Prénom</Label>
               <Input

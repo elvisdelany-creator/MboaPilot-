@@ -1,3 +1,4 @@
+import { numeroDeFacture } from "@mboapilot/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
@@ -25,32 +26,32 @@ export const LIBELLE_ANNULATION: Record<TypeVenteEnAttente, { bouton: string; ti
     bouton: "Annuler la vente",
     titre: "Annuler cette vente",
     effet: (v) => `${situation(v)} ${sortFacture(v)}, et les articles remis en stock.`,
-    resultat: (v) => `Vente annulée — facture n° ${v.idFacture}, stock restitué.`,
+    resultat: (v) => `Vente annulée — facture n° ${numeroDeFacture(v)}, stock restitué.`,
   },
   ABONNEMENT: {
     bouton: "Annuler le recrutement",
     titre: "Annuler ce recrutement",
     effet: (v) =>
       `${situation(v)} ${sortFacture(v)}. L'abonnement n° ${v.numeroAbonnement} sera supprimé, sa commission aussi, et le matériel du kit remis en stock. Le client est conservé.`,
-    resultat: (v) => `Recrutement annulé — facture n° ${v.idFacture}, abonnement n° ${v.numeroAbonnement} supprimé.`,
+    resultat: (v) => `Recrutement annulé — facture n° ${numeroDeFacture(v)}, abonnement n° ${v.numeroAbonnement} supprimé.`,
   },
   REABONNEMENT: {
     bouton: "Annuler le réabonnement",
     titre: "Annuler ce réabonnement",
     effet: (v) => `${situation(v)} ${sortFacture(v)}. L'abonnement n° ${v.numeroAbonnement} retrouvera sa date de fin et sa formule d'avant.`,
-    resultat: (v) => `Réabonnement annulé — facture n° ${v.idFacture}, abonnement n° ${v.numeroAbonnement} rétabli.`,
+    resultat: (v) => `Réabonnement annulé — facture n° ${numeroDeFacture(v)}, abonnement n° ${v.numeroAbonnement} rétabli.`,
   },
   CHANGEMENT_FORMULE: {
     bouton: "Annuler le changement",
     titre: "Annuler ce changement de formule",
     effet: (v) => `${situation(v)} ${sortFacture(v)}. L'abonnement n° ${v.numeroAbonnement} retrouvera sa formule d'avant.`,
-    resultat: (v) => `Changement annulé — facture n° ${v.idFacture}, formule de l'abonnement n° ${v.numeroAbonnement} rétablie.`,
+    resultat: (v) => `Changement annulé — facture n° ${numeroDeFacture(v)}, formule de l'abonnement n° ${v.numeroAbonnement} rétablie.`,
   },
   ECHANGE_MATERIEL: {
     bouton: "Annuler l'échange",
     titre: "Annuler cet échange de matériel",
     effet: (v) => `${situation(v)} ${sortFacture(v)}. L'ancien matériel de l'abonnement n° ${v.numeroAbonnement} redeviendra actif et le matériel de remplacement retournera en stock.`,
-    resultat: (v) => `Échange annulé — facture n° ${v.idFacture}, ancien matériel rétabli.`,
+    resultat: (v) => `Échange annulé — facture n° ${numeroDeFacture(v)}, ancien matériel rétabli.`,
   },
 };
 
@@ -86,7 +87,7 @@ export function AnnulerVenteEnAttenteDialog({ vente, onFerme, onSucces }: Props)
         <DialogHeader>
           <DialogTitle>{vente ? LIBELLE_ANNULATION[vente.type].titre : "Annuler cette vente"}</DialogTitle>
           <DialogDescription>
-            {vente && `Facture n° ${vente.idFacture} — ${formateurFcfa.format(vente.montantTotal)} FCFA — ${vente.client ?? "sans client"}`}
+            {vente && `Facture n° ${numeroDeFacture(vente)} — ${formateurFcfa.format(vente.montantTotal)} FCFA — ${vente.client ?? "sans client"}`}
           </DialogDescription>
         </DialogHeader>
 

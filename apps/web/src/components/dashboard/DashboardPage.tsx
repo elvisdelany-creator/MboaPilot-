@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { delaiEcheance, lienWhatsApp, messageAbonnementExpire, messageRelanceEcheance, peutAccederVue, peutSuivreEcheances, type RoleUtilisateur, jourDouala, lireDateServeur } from "@mboapilot/shared";
+import { numeroDeFacture, delaiEcheance, lienWhatsApp, messageAbonnementExpire, messageRelanceEcheance, peutAccederVue, peutSuivreEcheances, type RoleUtilisateur, jourDouala, lireDateServeur } from "@mboapilot/shared";
 import { AlertTriangle, History, PackageX, RotateCw, TrendingDown, Users } from "lucide-react";
 import {
   chargerAbonnementsExpires,
@@ -121,7 +121,7 @@ export function DashboardPage({ onNaviguer, onReabonnerDepuisAlerte, onReabonner
       .catch(() => setNomBoutique(""));
   }, [token]);
   // « CANAL+ EVASION » : l'opérateur et la formule, tels que le client les connaît
-  const libelleAbonnement = (formule: Formule) => [familles.find((f) => f.idFamille === formule.idFamille)?.libelle, formule.libelle].filter(Boolean).join(" ");
+  const familleDe = (formule: Formule) => familles.find((f) => f.idFamille === formule.idFamille)?.libelle ?? "";
   // relances ouvertes depuis cet écran : la ligne affiche « Relancé le… » tout de suite, sans attendre le prochain chargement
   const [relancesNotees, setRelancesNotees] = useState<Record<number, string>>({});
   // le clic ouvre WhatsApp (lien normal) ; la trace dans la fiche du client part en parallèle, et un échec de trace ne gêne jamais la relance
@@ -133,8 +133,9 @@ export function DashboardPage({ onNaviguer, onReabonnerDepuisAlerte, onReabonner
   function boutonRelanceEcheance(alerte: AlerteEcheance) {
     const message = messageRelanceEcheance({
       entreprise: nomBoutique,
-      libelleAbonnement: libelleAbonnement(alerte.formule),
-      numeroAbonnement: alerte.numeroAbonnement,
+      famille: familleDe(alerte.formule),
+      formule: alerte.formule.libelle,
+      client: alerte.abonne,
       dateFin: dateFrancaise(alerte.dateFin),
       joursRestants: alerte.joursRestants,
       rang: alerte.rang,
@@ -150,8 +151,9 @@ export function DashboardPage({ onNaviguer, onReabonnerDepuisAlerte, onReabonner
   function boutonRelanceExpire(a: AbonnementExpire) {
     const message = messageAbonnementExpire({
       entreprise: nomBoutique,
-      libelleAbonnement: libelleAbonnement(a.formule),
-      numeroAbonnement: a.numeroAbonnement,
+      famille: familleDe(a.formule),
+      formule: a.formule.libelle,
+      client: a.abonne,
       dateFin: dateFrancaise(a.dateFin),
     });
     return (
@@ -438,7 +440,7 @@ export function DashboardPage({ onNaviguer, onReabonnerDepuisAlerte, onReabonner
                     <Card className="flex-row flex-wrap items-center justify-between gap-3 p-3">
                       <div>
                         <p className="font-medium text-card-foreground">
-                          Facture n° {v.idFacture} · {formateurFcfa.format(v.montantTotal)} FCFA · {v.client ?? "sans client"}{v.numeroAbonnement !== null && ` · abonnement n° ${v.numeroAbonnement}`}
+                          Facture n° {numeroDeFacture(v)} · {formateurFcfa.format(v.montantTotal)} FCFA · {v.client ?? "sans client"}{v.numeroAbonnement !== null && ` · abonnement n° ${v.numeroAbonnement}`}
                         </p>
                         <p className="text-sm text-muted-foreground">
                           {formateurDateCourte.format(lireDateServeur(v.dateCreation))} · {v.lignes.map((l) => `${l.quantite} × ${l.libelle}`).join(", ")}
@@ -477,7 +479,7 @@ export function DashboardPage({ onNaviguer, onReabonnerDepuisAlerte, onReabonner
                           {formateurFcfa.format(v.montant)} FCFA · {[v.banque, v.referenceVirement && `réf. ${v.referenceVirement}`].filter(Boolean).join(" · ") || "banque et référence non saisies"}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          {formateurDateCourte.format(lireDateServeur(v.datePaiement))} · facture n° {v.idFacture} · {v.abonneNom !== null ? `${v.abonnePrenom} ${v.abonneNom}` : "sans client"}
+                          {formateurDateCourte.format(lireDateServeur(v.datePaiement))} · facture n° {numeroDeFacture(v)} · {v.abonneNom !== null ? `${v.abonnePrenom} ${v.abonneNom}` : "sans client"}
                           {v.auteurNom !== null && ` · encaissé par ${v.auteurPrenom} ${v.auteurNom}`}
                         </p>
                       </div>

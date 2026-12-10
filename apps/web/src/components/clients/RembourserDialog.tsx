@@ -1,3 +1,4 @@
+import { numeroDeFacture } from "@mboapilot/shared";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Wallet } from "lucide-react";
@@ -46,7 +47,7 @@ export function RembourserDialog({ cible, onFerme, onSucces }: Props) {
     try {
       const resultat = await rembourserFactureRequete(token, cible.idFacture, { mode, montant: saisi });
       toast.success(
-        `${formateurFcfa.format(resultat.montantRembourse)} FCFA remboursés sur la facture n° ${cible.idFacture}.${resultat.resteARembourser > 0 ? ` Reste à rembourser : ${formateurFcfa.format(resultat.resteARembourser)} FCFA.` : ""}`
+        `${formateurFcfa.format(resultat.montantRembourse)} FCFA remboursés sur la facture n° ${numeroDeFacture(cible)}.${resultat.resteARembourser > 0 ? ` Reste à rembourser : ${formateurFcfa.format(resultat.resteARembourser)} FCFA.` : ""}`
       );
       onSucces();
     } catch (erreur) {
@@ -67,7 +68,7 @@ export function RembourserDialog({ cible, onFerme, onSucces }: Props) {
         <DialogHeader>
           <DialogTitle>Rembourser le client</DialogTitle>
           <DialogDescription>
-            Facture n° {cible?.idFacture} — {formateurFcfa.format(cible?.montantARembourser ?? 0)} FCFA à rembourser. La somme se déduit de la caisse du jour.
+            Facture n° {cible && numeroDeFacture(cible)} — {formateurFcfa.format(cible?.montantARembourser ?? 0)} FCFA à rembourser. La somme se déduit de la caisse du jour.
           </DialogDescription>
         </DialogHeader>
 

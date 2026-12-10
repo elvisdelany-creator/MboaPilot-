@@ -367,18 +367,20 @@ describe("executerJobQuotidien — contenu des relances (4.4)", () => {
   }
 
   it("J-7 : ton de courtoisie, avec la boutique, la formule et l'échéance en clair", () => {
-    const { envoyes, numero } = messagesEnvoyes("2025-11-05");
+    const { envoyes } = messagesEnvoyes("2025-11-05");
 
-    expect(envoyes).toEqual([`Boutique Test : votre abonnement CANAL+ EVASION n°${numero} arrive à échéance dans 7 jours (05/11/2025). Pensez à vous réabonner.`]);
+    expect(envoyes).toEqual([
+      "Boutique Test : Bonjour P N, votre abonnement CANAL+ formule EVASION arrive à échéance dans 7 jours, le 05/11/2025. Réabonnez-vous dès maintenant pour profiter de vos programmes sans coupure. Merci de votre fidélité !",
+    ]);
   });
 
   it("J-3 : relance ferme", () => {
     const { envoyes } = messagesEnvoyes("2025-11-01");
 
     expect(envoyes).toHaveLength(1);
-    expect(envoyes[0]).toContain("Boutique Test : rappel — votre abonnement CANAL+ EVASION");
-    expect(envoyes[0]).toContain("dans 3 jours (01/11/2025)");
-    expect(envoyes[0]).toContain("Réabonnez-vous dès maintenant");
+    expect(envoyes[0]).toContain("Boutique Test : P N, plus que 3 jours ! Votre formule CANAL+ EVASION");
+    expect(envoyes[0]).toContain("expire le 01/11/2025");
+    expect(envoyes[0]).toContain("pour éviter la suspension");
   });
 
   it("J-1 : dernier rappel, « demain »", () => {
@@ -386,7 +388,7 @@ describe("executerJobQuotidien — contenu des relances (4.4)", () => {
 
     expect(envoyes).toHaveLength(1);
     expect(envoyes[0]).toContain("dernier rappel");
-    expect(envoyes[0]).toContain("arrive à échéance demain (30/10/2025)");
+    expect(envoyes[0]).toContain("expire demain, 30/10/2025");
   });
 });
 

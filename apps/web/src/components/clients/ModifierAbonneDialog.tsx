@@ -1,3 +1,4 @@
+import { ChampCivilite } from "./ChampCivilite";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -30,6 +31,7 @@ export function ModifierAbonneDialog({ abonne, onFerme, onSucces }: Props) {
   const token = session!.token;
   const estAdministrateur = session!.utilisateur.role === "ADMINISTRATEUR";
 
+  const [civilite, setCivilite] = useState<"" | "M" | "MME">("");
   const [nom, setNom] = useState("");
   const [prenom, setPrenom] = useState("");
   const [telephone, setTelephone] = useState("");
@@ -42,6 +44,7 @@ export function ModifierAbonneDialog({ abonne, onFerme, onSucces }: Props) {
 
   useEffect(() => {
     if (!abonne) return;
+    setCivilite(abonne.civilite ?? "");
     setNom(abonne.nom);
     setPrenom(abonne.prenom);
     setTelephone(abonne.telephone);
@@ -63,6 +66,7 @@ export function ModifierAbonneDialog({ abonne, onFerme, onSucces }: Props) {
     setEnCours(true);
     try {
       await modifierAbonneRequete(token, abonne.idAbonne, {
+        civilite: civilite || null,
         nom,
         prenom,
         telephone,
@@ -95,6 +99,9 @@ export function ModifierAbonneDialog({ abonne, onFerme, onSucces }: Props) {
         </DialogHeader>
 
         <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <ChampCivilite id="modif-civilite" valeur={civilite} onChange={setCivilite} />
+          </div>
           <div>
             <Label htmlFor="modif-nom">Nom</Label>
             <Input id="modif-nom" value={nom} onChange={(e) => setNom(e.target.value)} maxLength={100} className="mt-1" />

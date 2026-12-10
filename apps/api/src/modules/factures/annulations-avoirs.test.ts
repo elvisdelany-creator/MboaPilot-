@@ -1,3 +1,4 @@
+import { numeroFactureDe } from "./numero-facture.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { creerDbTest, type Db } from "../../test-utils/db.js";
@@ -169,7 +170,7 @@ describe("avoir sur la vente d'un recrutement", () => {
     expect(avoir).toMatchObject({ abonnementResilie: recrutement.numeroAbonnement, commissionAnnulee: true, montantRembourse: 15000 });
     expect(statutAbonnement(recrutement.numeroAbonnement)).toBe("RESILIE");
     expect(commissions()).toMatchObject([{ statut: "ANNULEE" }]);
-    expect(db.select().from(schema.historiqueAbonnement).all().at(-1)!.motif).toContain(`avoir n° ${avoir.idFactureAvoir}`);
+    expect(db.select().from(schema.historiqueAbonnement).all().at(-1)!.motif).toContain(`avoir n° ${numeroFactureDe(db, avoir.idFactureAvoir)}`);
     await recruter("SN-1");
   });
 

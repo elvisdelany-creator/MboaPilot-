@@ -156,6 +156,8 @@ export const abonne = sqliteTable("abonne", {
   // n° d'abonné attribué par CANAL+ après le recrutement : unique, jamais modifié (seule une correction de l'encadrement, tracée) ; NULL
   // tant que CANAL+ ne l'a pas communiqué. Distinct de idAbonne, numéro interne de MboaPilot.
   numeroAbonneCanal: text("numero_abonne_canal"),
+  // « M. » ou « Mme » dans les messages au client ; NULL tant que la boutique ne l'a pas renseignée (jamais devinée d'après le prénom)
+  civilite: text("civilite", { enum: ["M", "MME"] }),
   dateCreation: text("date_creation").notNull().default(now),
 }, (t) => ({
   telephoneIdx: index("idx_abonne_telephone").on(t.telephone),
@@ -449,13 +451,23 @@ export const facture = sqliteTable("facture", {
   // encaissable. Une vente jamais validée s'efface, elle, entièrement.
   annuleeLe: text("annulee_le"),
   jetonVerification: text("jeton_verification").notNull().default(jetonAleatoire),
+  // numéro présenté au client, « MMAA-rang » (1226-1) : attribué par un déclencheur de la base à la création (voir la migration), pour
+  // qu'aucun chemin de vente ne puisse l'oublier. NULL pour les factures antérieures, qui gardent leur numéro d'origine (id_facture).
+  numero: text("numero"),
 }, (t) => ({
+  numeroIdx: uniqueIndex("uq_facture_numero").on(t.numero),
   // 11.1 : indicateurs du jour et courbe de CA = factures d'un site, d'un statut, sur une plage de dates
   siteStatutDateIdx: index("idx_facture_site_statut_date").on(t.siteId, t.statut, t.dateCreation),
   abonneIdx: index("idx_facture_abonne").on(t.idAbonne),
   dateIdx: index("idx_facture_date").on(t.dateCreation, t.idFacture),
   origineIdx: index("idx_facture_origine").on(t.factureOrigineId),
 }));
+
+// dernier rang attribué dans chaque mois (période « MMAA ») : un numéro n'est jamais réutilisé, même après suppression d'une facture
+export const factureCompteur = sqliteTable("facture_compteur", {
+  periode: text("periode").primaryKey(),
+  dernier: integer("dernier").notNull(),
+});
 
 // Ce qui fait le chiffre d'affaires : une ligne +1 le jour où une facture devient VALIDEE, une ligne −1 le jour où elle cesse de l'être. Les
 // rapports comptent ces écritures à leur date, jamais la date de création ni le statut du moment : un jour terminé ne change plus. Écrite par des

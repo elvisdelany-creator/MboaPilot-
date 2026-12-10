@@ -17,12 +17,11 @@ function formaterDateFrancaise(dateIso: string): string {
   return `${jour}/${mois}/${annee}`;
 }
 
-// « CANAL+ EVASION » : l'opérateur et la formule de l'abonnement, tels que le client les connaît
-function libelleAbonnement(db: Db, idFormule: number): string {
+// l'opérateur et la formule de l'abonnement, tels que le client les connaît
+function familleEtFormule(db: Db, idFormule: number): { famille: string; formule: string } {
   const formule = db.select().from(schema.formule).where(eq(schema.formule.idFormule, idFormule)).get();
-  if (!formule) return "";
-  const famille = db.select().from(schema.familleAbonnement).where(eq(schema.familleAbonnement.idFamille, formule.idFamille)).get();
-  return [famille?.libelle, formule.libelle].filter(Boolean).join(" ");
+  const famille = formule ? db.select().from(schema.familleAbonnement).where(eq(schema.familleAbonnement.idFamille, formule.idFamille)).get() : undefined;
+  return { famille: famille?.libelle ?? "", formule: formule?.libelle ?? "" };
 }
 
 // lecture seule : la licence n'est pas créée ici (elle l'est au premier accès de l'application)
@@ -191,8 +190,8 @@ function traiterJournee(db: Db, aujourdHui: string, fournisseurNotification: Fou
             evenement: "ALERTE_ECHEANCE",
             message: messageRelanceEcheance({
               entreprise: db.select().from(schema.entreprise).get()?.nom ?? "",
-              libelleAbonnement: libelleAbonnement(db, abonnement.idFormule),
-              numeroAbonnement: abonnement.numeroAbonnement,
+              ...familleEtFormule(db, abonnement.idFormule),
+              client: db.select().from(schema.abonne).where(eq(schema.abonne.idAbonne, abonnement.idAbonne)).get()!,
               dateFin: formaterDateFrancaise(abonnement.dateFin),
               joursRestants,
               rang: jalon.rang,

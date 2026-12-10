@@ -1,0 +1,1 @@
+ALTER TABLE `abonne` ADD `civilite` text;

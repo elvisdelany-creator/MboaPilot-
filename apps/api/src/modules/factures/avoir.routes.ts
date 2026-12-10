@@ -202,11 +202,7 @@ export function registerAvoirRoutes(app: FastifyInstance, db: Db, guards: RouteG
 
   // les ventes du comptoir sans client n'ont pas de fiche : on les retrouve ici pour les corriger
   app.get<{ Querystring: { numero?: string } }>("/api/v1/factures/sans-client", { preHandler: [guards.authRequis, guards.gestionAvoirs] }, async (request, reply) => {
-    const numero = request.query.numero === undefined ? undefined : Number(request.query.numero);
-    if (numero !== undefined && !Number.isInteger(numero)) {
-      reply.code(200).send([]);
-      return;
-    }
+    const numero = request.query.numero?.trim() || undefined;
     reply.code(200).send(
       listerVentesSansClient(db, request.user.siteId, numero).map((vente) => ({
         ...vente,

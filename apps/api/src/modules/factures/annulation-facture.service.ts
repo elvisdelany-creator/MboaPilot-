@@ -125,7 +125,7 @@ export function annulerFactureEnAttente(db: Db, params: AnnulerFactureEnAttenteP
 
     const lignes = lignesDeFacture(db, facture.idFacture);
     const transactions = db.select().from(schema.transactionMobileMoney).where(eq(schema.transactionMobileMoney.idFacture, facture.idFacture)).all();
-    const motif = `Annulation de la vente en attente (facture n° ${facture.idFacture})`;
+    const motif = `Annulation de la vente en attente (facture n° ${facture.numero ?? facture.idFacture})`;
 
     const abonnement =
       nature.type === "ABONNEMENT"

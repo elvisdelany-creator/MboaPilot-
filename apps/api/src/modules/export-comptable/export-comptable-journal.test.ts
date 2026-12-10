@@ -1,3 +1,4 @@
+import { numeroFactureDe } from "../factures/numero-facture.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { creerDbTest, type Db } from "../../test-utils/db.js";
 import * as schema from "../../db/schema.js";
@@ -44,6 +45,8 @@ describe("listerJournalVentes : les lignes du journal, avant leur mise en forme 
     expect(lignes).toEqual([
       {
         idFacture: f.idFacture,
+        numero: numeroFactureDe(db, f.idFacture),
+        numeroOrigine: "",
         date: "2026-11-03",
         type: "VENTE",
         factureOrigineId: null,

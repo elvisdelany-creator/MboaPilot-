@@ -64,7 +64,7 @@ export function anonymiserAbonne(db: Db, params: AnonymiserAbonneParams) {
         action: "SUPPRESSION",
         tableCible: "abonne",
         idCible: String(params.idAbonne),
-        valeurAvant: JSON.stringify({ champsEffaces: ["nom", "prenom", "telephone", "email", "numeroCni", "adresse", "numeroAbonneCanal"] }),
+        valeurAvant: JSON.stringify({ champsEffaces: ["nom", "prenom", "telephone", "email", "numeroCni", "adresse", "numeroAbonneCanal", "civilite"] }),
       })
       .run();
 
@@ -84,6 +84,7 @@ export function anonymiserAbonne(db: Db, params: AnonymiserAbonneParams) {
         numeroCni: null,
         adresse: null,
         numeroAbonneCanal: null,
+        civilite: null,
       })
       .where(eq(schema.abonne.idAbonne, params.idAbonne))
       .returning()

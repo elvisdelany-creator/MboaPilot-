@@ -1,3 +1,4 @@
+import { numeroFactureDe } from "../factures/numero-facture.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import type { SectionEtat } from "@mboapilot/shared";
 import { creerDbTest, type Db } from "../../test-utils/db.js";
@@ -77,15 +78,16 @@ describe("construireEtatVentes : détail facture par facture", () => {
   it("une ligne par facture, la plus ancienne d'abord : date, n°, type, client, détail, TTC, encaissé, reste", () => {
     const s = section(construireEtatVentes(db, fx.siteId, NOVEMBRE).sections, "Détail facture par facture");
     const { f1, f2, f3, avoir, f4, f5 } = fx.factures;
+    const n = (id: number) => numeroFactureDe(db, id);
 
     expect(s.colonnes.map((c) => c.libelle)).toEqual(["Date", "N°", "Type", "Client", "Détail", "Total TTC", "Encaissé à ce jour", "Reste à payer"]);
     expect(s.lignes).toEqual([
-      ["2026-11-03", f1, "Vente", "Marie Ngo", "1 × EVASION + 1 × Câble HDMI", 11900, 11900, 0],
-      ["2026-11-04", f2, "Vente", "Marie Ngo", "1 × 1 mois", 3500, 3500, 0], // acompte le 03/11 + solde le 01/12 : soldée aujourd'hui
-      ["2026-11-05", f3, "Vente", "Marie Ngo", "2 × Câble HDMI", 5000, 2500, 0], // chèque 5 000 − remboursement 2 500
-      ["2026-11-06", avoir, "Avoir", "Marie Ngo", "1 × Câble HDMI", -2500, 0, 0],
-      ["2026-11-07", f4, "Vente", "Sans client", "1 × Main d'œuvre SAV", 3000, 3000, 0],
-      ["2026-11-09", f5, "Vente", "Marie Ngo", "4 × Câble HDMI", 4000, 1000, 3000], // impayé partiel
+      ["2026-11-03", n(f1), "Vente", "Marie Ngo", "1 × EVASION + 1 × Câble HDMI", 11900, 11900, 0],
+      ["2026-11-04", n(f2), "Vente", "Marie Ngo", "1 × 1 mois", 3500, 3500, 0], // acompte le 03/11 + solde le 01/12 : soldée aujourd'hui
+      ["2026-11-05", n(f3), "Vente", "Marie Ngo", "2 × Câble HDMI", 5000, 2500, 0], // chèque 5 000 − remboursement 2 500
+      ["2026-11-06", n(avoir), "Avoir", "Marie Ngo", "1 × Câble HDMI", -2500, 0, 0],
+      ["2026-11-07", n(f4), "Vente", "Sans client", "1 × Main d'œuvre SAV", 3000, 3000, 0],
+      ["2026-11-09", n(f5), "Vente", "Marie Ngo", "4 × Câble HDMI", 4000, 1000, 3000], // impayé partiel
     ]);
     expect(s.totaux).toEqual(["Total", "", "", "", "", 24900, 21900, 3000]);
   });
@@ -104,7 +106,7 @@ describe("construireEtatVentes : garde-fou de volume", () => {
     const etat = construireEtatVentes(db, fx.siteId, NOVEMBRE, { limiteDetail: 2 });
     const detail = section(etat.sections, "Détail facture par facture");
 
-    expect(detail.lignes.map((l) => l[1])).toEqual([fx.factures.f1, fx.factures.f2]);
+    expect(detail.lignes.map((l) => l[1])).toEqual([numeroFactureDe(db, fx.factures.f1), numeroFactureDe(db, fx.factures.f2)]);
     expect(detail.totaux).toBeUndefined(); // un total sur un détail coupé tromperait
     expect(etat.avertissements).toEqual(["Détail limité aux 2 premières factures : réduisez la période ou utilisez le CSV."]);
     expect(section(etat.sections, "Récapitulatif par jour").totaux).toEqual(["Total", 5, 1, 24900, 1900, 23000]);

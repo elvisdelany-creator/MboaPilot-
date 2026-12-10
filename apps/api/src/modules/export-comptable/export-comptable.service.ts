@@ -1,3 +1,4 @@
+import { numerosFactures } from "../factures/numero-facture.js";
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { bornesJourDouala, construireCsv, heureDouala, jourDouala } from "@mboapilot/shared";
@@ -53,6 +54,9 @@ export function paiementsDeLaPeriode(siteId: number, periode: PeriodeExport) {
 // jour terminé ne change plus. Le plus ancien en premier.
 export interface LigneJournalVentes {
   idFacture: number;
+  // numéro présenté (« 1226-1 »), et celui de la facture corrigée pour un avoir
+  numero: string;
+  numeroOrigine: string;
   date: string; // AAAA-MM-JJ, jour de Douala
   type: "VENTE" | "AVOIR" | "ANNULATION";
   factureOrigineId: number | null;
@@ -147,6 +151,7 @@ export function listerJournalVentes(db: Db, siteId: number, periode: PeriodeExpo
       .map((a) => [a.idOrigine, a.total]),
   );
 
+  const numerosOrigine = numerosFactures(db, factures.flatMap(({ facture: f }) => (f.factureOrigineId === null ? [] : [f.factureOrigineId])));
   const lignes = factures.map(({ facture: f, prenom, nom, jour, sens, dernierJourDeVente }): LigneJournalVentes => {
     // une seule ligne porte la situation actuelle d'une vente : jamais comptée deux fois, ni sur une annulation
     const actuelle = sens > 0 && f.statut === "VALIDEE" && jour === dernierJourDeVente;
@@ -158,6 +163,8 @@ export function listerJournalVentes(db: Db, siteId: number, periode: PeriodeExpo
     const signe = (montant: number) => sens * montant || 0;
     return {
       idFacture: f.idFacture,
+      numero: f.numero ?? String(f.idFacture),
+      numeroOrigine: f.factureOrigineId === null ? "" : (numerosOrigine.get(f.factureOrigineId) ?? String(f.factureOrigineId)),
       date: jour,
       type: sens < 0 ? "ANNULATION" : f.type,
       factureOrigineId: f.factureOrigineId,
@@ -188,9 +195,9 @@ export const LIBELLE_TYPE_JOURNAL = { VENTE: "Vente", AVOIR: "Avoir", ANNULATION
 
 export const ligneCsvVentes = (l: LigneJournalVentes) => [
   dateFrancaise(l.date),
-  l.idFacture,
+  l.numero,
   LIBELLE_TYPE_JOURNAL[l.type],
-  l.factureOrigineId ?? "",
+  l.numeroOrigine,
   l.idAbonne ?? "",
   l.client,
   l.detail,
@@ -219,7 +226,7 @@ export const ENTETES_ENCAISSEMENTS = ["Date", "Heure", "N° paiement", "N° fact
 export function lignesEncaissements(db: Db, siteId: number, periode: PeriodeExport) {
   const annulation = alias(schema.paiement, "annulation");
   const paiements = db
-    .select({ paiement: schema.paiement, idAnnulation: annulation.idPaiement, prenom: schema.abonne.prenom, nom: schema.abonne.nom, auteurPrenom: schema.utilisateur.prenom, auteurNom: schema.utilisateur.nom })
+    .select({ paiement: schema.paiement, numeroFacture: schema.facture.numero, idAnnulation: annulation.idPaiement, prenom: schema.abonne.prenom, nom: schema.abonne.nom, auteurPrenom: schema.utilisateur.prenom, auteurNom: schema.utilisateur.nom })
     .from(schema.paiement)
     .leftJoin(annulation, eq(annulation.annulationDe, schema.paiement.idPaiement))
     .innerJoin(schema.facture, eq(schema.paiement.idFacture, schema.facture.idFacture))
@@ -231,11 +238,11 @@ export function lignesEncaissements(db: Db, siteId: number, periode: PeriodeExpo
 
   const reference = (p: typeof schema.paiement.$inferSelect) =>
     (p.mode === "CHEQUE" ? p.numeroCheque : p.mode === "VIREMENT" ? p.referenceVirement : p.mode === "MOBILE_MONEY" ? p.referenceTransaction : null) ?? "";
-  return paiements.map(({ paiement: p, idAnnulation, prenom, nom, auteurPrenom, auteurNom }) => [
+  return paiements.map(({ paiement: p, numeroFacture, idAnnulation, prenom, nom, auteurPrenom, auteurNom }) => [
     dateFr(p.datePaiement),
     heureDouala(p.datePaiement),
     p.idPaiement,
-    p.idFacture,
+    numeroFacture ?? String(p.idFacture),
     nomComplet(prenom, nom),
     LIBELLE_MODE[p.mode],
     p.montant,

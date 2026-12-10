@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Wallet } from "lucide-react";
-import { excedentEncaissementSuspect, MESSAGE_FORME_TELEPHONE, telephoneValide } from "@mboapilot/shared";
+import { numeroDeFacture, excedentEncaissementSuspect, MESSAGE_FORME_TELEPHONE, telephoneValide } from "@mboapilot/shared";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -16,7 +16,7 @@ import type { ParcoursPaiementMobile } from "@/lib/types";
 interface Props {
   // 6.4 point 5, 9.4 : réutilisé pour n'importe quelle facture (fiche client
   // abonné comme dossier SAV client ponctuel) — seul idFacture est nécessaire.
-  facture: { idFacture: number } | null;
+  facture: { idFacture: number; numeroFacture?: string } | null;
   solde: number;
   onFerme: () => void;
   onSucces: () => void;
@@ -112,7 +112,7 @@ export function EncaisserSoldeDialog({ facture, solde, onFerme, onSucces }: Prop
         <DialogHeader>
           <DialogTitle>Encaisser le solde</DialogTitle>
           <DialogDescription>
-            Facture n° {facture?.idFacture} — solde dû : {formateurFcfa.format(solde)} FCFA.
+            Facture n° {facture && numeroDeFacture(facture)} — solde dû : {formateurFcfa.format(solde)} FCFA.
           </DialogDescription>
         </DialogHeader>
 

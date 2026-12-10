@@ -1,6 +1,7 @@
 export { calculerDateFin, type ModeDuree } from "./validite-abonnement.js";
 export { NOMBRE_PERIODES_MAX, periodesRestantes, libelleAvecDuree } from "./duree-vente.js";
 export { MESSAGE_PROMO_MAX, lignesReperes, promoAAfficher, promoEnCours, type ReperesFacture } from "./mentions-facture.js";
+export { numeroDeFacture } from "./numero-facture.js";
 export { montantEnLettres } from "./montant-en-lettres.js";
 export { evaluerExpiration, type StatutAbonnement } from "./statut-abonnement.js";
 export {
@@ -36,7 +37,7 @@ export { AIDE_IDENTIFIANT_CONNEXION, erreurIdentifiantConnexion, normaliserIdent
 export { soldeFacture, soldeTotalDu, type FactureSolde, type PaiementSolde } from "./solde-facture.js";
 export { plafondRemiseCaissier } from "./plafond-remise.js";
 export { ligneAvecRemise, type LigneMontant } from "./lignes-remise.js";
-export { delaiEcheance, messageRelanceEcheance, type DonneesRelanceEcheance } from "./message-relance.js";
+export { delaiEcheance, messageRelanceEcheance, salutation, type DestinataireRelance, type DonneesRelanceEcheance } from "./message-relance.js";
 export { creerVerrouSoumission } from "./verrou-soumission.js";
 export { messageStockInsuffisant, peutAjouterAuPanier } from "./stock-vendable.js";
 export { causeModeDegrade, DELAI_GRACE_LICENCE_JOURS, messageModeDegrade, type CauseModeDegrade } from "./message-licence.js";

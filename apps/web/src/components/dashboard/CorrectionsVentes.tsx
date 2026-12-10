@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { lireDateServeur } from "@mboapilot/shared";
+import { numeroDeFacture, lireDateServeur } from "@mboapilot/shared";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -77,7 +77,7 @@ export function CorrectionsVentes({ onModification }: Props) {
                       {formateurFcfa.format(f.montantARembourser)} FCFA · {f.client ?? "sans client"}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      Facture n° {f.idFacture} du {formateurDate.format(lireDateServeur(f.dateCreation))}
+                      Facture n° {numeroDeFacture(f)} du {formateurDate.format(lireDateServeur(f.dateCreation))}
                     </p>
                   </div>
                   <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => setRemboursement(f)}>
@@ -97,7 +97,7 @@ export function CorrectionsVentes({ onModification }: Props) {
             Ventes du comptoir encaissées, à corriger d'ici ; celles d'un client se corrigent depuis sa fiche. Les plus récentes sont affichées, une plus ancienne se retrouve par le numéro porté sur son reçu.
           </p>
           <form onSubmit={chercher} className="mb-3 flex flex-wrap gap-2">
-            <Input type="number" inputMode="numeric" min={1} value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="N° de facture" aria-label="Numéro de facture" className="h-9 w-44 tabular-nums" />
+            <Input type="text" inputMode="text" maxLength={20} value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="N° de facture (1226-1)" aria-label="Numéro de facture" className="h-9 w-44 tabular-nums" />
             <Button type="submit" variant="outline" size="sm" className="h-9 cursor-pointer">
               Chercher
             </Button>
@@ -115,7 +115,7 @@ export function CorrectionsVentes({ onModification }: Props) {
                 <li key={v.idFacture}>
                   <Card className="gap-1.5 p-3">
                     <p className="font-medium text-card-foreground">
-                      Facture n° {v.idFacture} · {formateurFcfa.format(v.montantTotal)} FCFA
+                      Facture n° {numeroDeFacture(v)} · {formateurFcfa.format(v.montantTotal)} FCFA
                       {v.montantAvoirs < 0 && ` · avoirs ${formateurFcfa.format(v.montantAvoirs)} FCFA`}
                     </p>
                     <p className="text-sm text-muted-foreground">

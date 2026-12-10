@@ -20,7 +20,7 @@ import {
   Wallet,
   Wrench,
 } from "lucide-react";
-import {
+import { numeroDeFacture,
   peutTransitionnerSav,
   validerMigrationFormule,
   type StatutSav,
@@ -284,6 +284,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
           montantEncaisse: recuServeur.paiements.reduce((somme, p) => somme + p.montant, 0),
           dateHeure: recuServeur.dateHeure,
           idFacture: recuServeur.idFacture,
+          numeroFacture: recuServeur.numeroFacture,
           jetonVerification: recuServeur.jetonVerification,
           statutFacture: "VALIDEE",
           paiements: recuServeur.paiements,
@@ -514,8 +515,9 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                         dateFin: a.dateFin,
                         aujourdHui: jourDouala(),
                         entreprise: nomBoutique,
-                        libelleAbonnement: `${a.familleLibelle} ${a.formuleLibelle}`,
-                        numeroAbonnement: a.numeroAbonnement,
+                        famille: a.familleLibelle,
+                        formule: a.formuleLibelle,
+                        client: fiche.abonne,
                       });
                       const peutMigrer =
                         a.statut === "ACTIF" &&
@@ -646,7 +648,7 @@ export function ClientsPage({ onNaviguer, onReabonnerDepuisFiche }: Props) {
                               <Card className={cn("gap-1.5 p-3", impayee && "border-alert-j1-fg/30 bg-alert-j1-bg/25")}>
                                 <div className="flex items-center justify-between text-sm">
                                   <span className="text-muted-foreground">
-                                    {f.type === "AVOIR" ? `Avoir n° ${f.idFacture} sur facture n° ${f.factureOrigineId}` : `Facture n° ${f.idFacture}`} —{" "}
+                                    {f.type === "AVOIR" ? `Avoir n° ${numeroDeFacture(f)} sur facture n° ${f.numeroFactureOrigine ?? f.factureOrigineId}` : `Facture n° ${numeroDeFacture(f)}`} —{" "}
                                     {formateurDate.format(lireDateServeur(f.dateCreation))}
                                   </span>
                                   <span className="flex items-center gap-2">

@@ -1,11 +1,23 @@
-export interface DonneesRelanceEcheance {
+// à qui l'on écrit : civilité renseignée sur la fiche (jamais devinée) et n° d'abonné donné par CANAL+ s'il est connu
+export interface DestinataireRelance {
+  civilite?: "M" | "MME" | null;
+  prenom: string;
+  nom: string;
+  numeroAbonneCanal?: string | null;
+}
+
+export interface DonneesAbonnementRelance {
   entreprise: string; // nom de la boutique, vide si inconnu
-  libelleAbonnement: string; // ex. « CANAL+ EVASION » : le client peut avoir plusieurs abonnements chez plusieurs opérateurs
-  numeroAbonnement: number;
+  famille: string; // ex. « CANAL+ »
+  formule: string; // ex. « ACCESS »
+  client: DestinataireRelance;
   dateFin: string; // déjà au format JJ/MM/AAAA
+  contact?: string; // fin du message : où joindre la boutique (voir texteContactMessage), absent ou vide si aucun numéro n'est renseigné
+}
+
+export interface DonneesRelanceEcheance extends DonneesAbonnementRelance {
   joursRestants: number;
   rang: 1 | 2 | 3; // jalon atteint : 1 = le plus urgent
-  contact?: string; // fin du message : où joindre la boutique (voir texteContactMessage), absent ou vide si aucun numéro n'est renseigné
 }
 
 // le délai réel avant l'échéance, tel qu'on le dit à un client : « aujourd'hui », « demain », « dans 5 jours ». Sert au SMS comme au
@@ -16,21 +28,38 @@ export function delaiEcheance(joursRestants: number): string {
   return `dans ${joursRestants} jours`;
 }
 
-const TON: Record<1 | 2 | 3, { introduction: string; invitation: string }> = {
-  3: { introduction: "", invitation: "Pensez à vous réabonner." }, // J-7 : courtoisie
-  2: { introduction: "rappel — ", invitation: "Réabonnez-vous dès maintenant." }, // J-3 : relance ferme
-  1: { introduction: "dernier rappel — ", invitation: "Réabonnez-vous sans attendre." }, // J-1 : dernier rappel
-};
+// « M. NGA », « Mme NGA », ou « Jean NGA » quand la fiche ne dit pas : on ne devine pas d'après le prénom
+export function salutation(client: DestinataireRelance): string {
+  if (client.civilite === "M") return `M. ${client.nom.trim()}`;
+  if (client.civilite === "MME") return `Mme ${client.nom.trim()}`;
+  return [client.prenom, client.nom].map((p) => p.trim()).filter(Boolean).join(" ");
+}
 
-// 4.4 : J-7 courtoisie, J-3 relance ferme, J-1 dernier rappel. Le client doit savoir qui lui écrit, pour quel abonnement et
-// quand : un SMS « Votre abonnement n°6 arrive à échéance » sans expéditeur ni opérateur ne dit rien à un client qui en a
-// plusieurs. Le ton suit le jalon atteint (rattrapage compris), l'échéance est dite en clair avec sa date, le tout en un SMS court.
+// la boutique signe en tête ; la ligne de contact, quand il y en a une, suit la consigne
+export function assemblerRelance(entreprise: string, texte: string): string {
+  const boutique = entreprise.trim();
+  return boutique ? `${boutique} : ${texte}` : texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
+const avecContact = (texte: string, contact: string | undefined) => (contact?.trim() ? `${texte} ${contact.trim()}` : texte);
+
+const mentionAbonne = (client: DestinataireRelance) => (client.numeroAbonneCanal ? ` (abonné n° ${client.numeroAbonneCanal})` : "");
+
+// 4.4 : J-7 courtoisie, J-3 relance ferme, J-1 dernier rappel. Le client doit savoir qui lui écrit, pour quel abonnement et quand ; le ton suit
+// le jalon atteint (rattrapage compris), l'échéance est dite en clair avec sa date.
 export function messageRelanceEcheance(donnees: DonneesRelanceEcheance): string {
-  const { introduction, invitation } = TON[donnees.rang];
-  const boutique = donnees.entreprise.trim();
-  const phrase = `${introduction}votre abonnement ${donnees.libelleAbonnement} n°${donnees.numeroAbonnement} arrive à échéance ${delaiEcheance(donnees.joursRestants)} (${donnees.dateFin}).`;
-  const texte = boutique ? `${boutique} : ${phrase}` : phrase.charAt(0).toUpperCase() + phrase.slice(1);
-  const fin = `${texte} ${invitation}`;
-  const contact = donnees.contact?.trim();
-  return contact ? `${fin} ${contact}` : fin;
+  const { client, dateFin, joursRestants, rang, famille, formule, contact } = donnees;
+  const qui = salutation(client);
+  const abonne = mentionAbonne(client);
+  if (rang === 3) {
+    const texte = `Bonjour ${qui}, votre abonnement ${famille} formule ${formule}${abonne} arrive à échéance ${delaiEcheance(joursRestants)}, le ${dateFin}. Réabonnez-vous dès maintenant pour profiter de vos programmes sans coupure.`;
+    return `${avecContact(assemblerRelance(donnees.entreprise, texte), contact)} Merci de votre fidélité !`;
+  }
+  if (rang === 2) {
+    const accroche = joursRestants >= 2 ? `plus que ${joursRestants} jours` : `échéance ${delaiEcheance(joursRestants)}`;
+    const texte = `${qui}, ${accroche} ! Votre formule ${famille} ${formule}${abonne} expire le ${dateFin}. Réabonnez-vous vite pour éviter la suspension.`;
+    return avecContact(assemblerRelance(donnees.entreprise, texte), contact);
+  }
+  const texte = `${qui}, dernier rappel : votre formule ${famille} ${formule}${abonne} expire ${delaiEcheance(joursRestants)}, ${dateFin}. Réabonnez-vous sans attendre et ne manquez rien.`;
+  return avecContact(assemblerRelance(donnees.entreprise, texte), contact);
 }

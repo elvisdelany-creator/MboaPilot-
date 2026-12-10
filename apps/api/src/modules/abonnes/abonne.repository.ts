@@ -6,8 +6,16 @@ import * as schema from "../../db/schema.js";
 import { exigerApporteurActif } from "../apporteurs/apporteur.repository.js";
 import { emailFacultatif, telephoneFacultatif, telephoneObligatoire, texteFacultatif, texteObligatoire } from "../../lib/champs-texte.js";
 
+// facultative : "M", "MME", ou rien (undefined, null ou texte vide)
+function civiliteFacultative(valeur: unknown): "M" | "MME" | null {
+  if (valeur === undefined || valeur === null || valeur === "") return null;
+  if (valeur === "M" || valeur === "MME") return valeur;
+  throw new Error("La civilité du client doit être « M. » ou « Mme »");
+}
+
 export interface AbonneInput {
   siteId: number;
+  civilite?: string | null;
   nom: string;
   prenom: string;
   telephone: string;
@@ -27,6 +35,7 @@ export function creerAbonne(db: Db, input: AbonneInput) {
     .insert(schema.abonne)
     .values({
       siteId: input.siteId,
+      civilite: civiliteFacultative(input.civilite),
       nom,
       prenom,
       telephone,
@@ -45,6 +54,7 @@ export function trouverAbonne(db: Db, idAbonne: number) {
 }
 
 export interface ModifierAbonneInput {
+  civilite?: string | null;
   nom?: string;
   prenom?: string;
   telephone?: string;
@@ -68,6 +78,7 @@ export function modifierAbonne(db: Db, idAbonne: number, input: ModifierAbonneIn
   const nom = input.nom === undefined ? undefined : texteObligatoire(input.nom, "Le nom de l'abonné", 100);
   const prenom = input.prenom === undefined ? undefined : texteObligatoire(input.prenom, "Le prénom de l'abonné", 100);
   const telephone = input.telephone === undefined ? undefined : telephoneObligatoire(input.telephone, "Le téléphone de l'abonné");
+  const civilite = input.civilite === undefined ? undefined : civiliteFacultative(input.civilite);
   const email = emailFacultatif(input.email, "L'adresse e-mail de l'abonné");
   const numeroCni = texteFacultatif(input.numeroCni, "Le numéro de CNI de l'abonné", 30);
   const adresse = texteFacultatif(input.adresse, "L'adresse de l'abonné", 300);
@@ -78,6 +89,7 @@ export function modifierAbonne(db: Db, idAbonne: number, input: ModifierAbonneIn
   return db
     .update(schema.abonne)
     .set({
+      civilite: civilite === undefined ? existant.civilite : civilite,
       nom: nom ?? existant.nom,
       prenom: prenom ?? existant.prenom,
       telephone: telephone ?? existant.telephone,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Printer, RotateCcw, X } from "lucide-react";
-import { construireUrlVerification, jourDouala, lignesContactBoutique, lignesReperes, lireDateServeur, promoAAfficher } from "@mboapilot/shared";
+import { numeroDeFacture, construireUrlVerification, jourDouala, lignesContactBoutique, lignesReperes, lireDateServeur, promoAAfficher } from "@mboapilot/shared";
 import { chargerReperesFacture } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export interface RecuVente {
   // 13.1 : "QR code de vérification sur factures et tickets" — identifiant
   // et jeton de la facture réellement créée, pour construire l'URL publique
   idFacture: number;
+  numeroFacture?: string;
   jetonVerification: string;
   // client rattaché à la vente (imprimé sur la facture) ; absent pour une vente comptoir sans client
   nomClient?: string;
@@ -40,7 +41,7 @@ export interface RecuVente {
   // réimpression : chaque paiement de la facture (acompte puis solde) ; absent à la caisse, où le reçu n'a qu'un paiement
   paiements?: { mode: "CASH" | "CHEQUE" | "VIREMENT" | "MOBILE_MONEY"; montant: number; dateHeure: string }[];
   // réimpression : ce qui a changé depuis la vente, calculé par le serveur
-  avoirs?: { idFacture: number; dateHeure: string; montant: number }[];
+  avoirs?: { idFacture: number; numeroFacture?: string; dateHeure: string; montant: number }[];
   rembourse?: number;
   soldeDu?: number;
 }
@@ -103,7 +104,7 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
   // un duplicata tient compte des avoirs et des remboursements intervenus depuis la vente : le serveur dit ce qui reste dû
   const soldeDu = recu.soldeDu ?? Math.max(0, recu.total - recu.montantEncaisse);
   const ajustements = [
-    ...(recu.avoirs ?? []).map((a) => ({ libelle: `Avoir n° ${a.idFacture} — ${formateurDateCourte.format(lireDateServeur(a.dateHeure))}`, montant: a.montant })),
+    ...(recu.avoirs ?? []).map((a) => ({ libelle: `Avoir n° ${numeroDeFacture(a)} — ${formateurDateCourte.format(lireDateServeur(a.dateHeure))}`, montant: a.montant })),
     ...(recu.rembourse ? [{ libelle: "Remboursé", montant: recu.rembourse }] : []),
   ];
 
@@ -121,7 +122,7 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
         <div className="w-full max-w-sm space-y-3 rounded-lg border border-border bg-card p-6 text-card-foreground">
           <h2 className="font-heading text-lg font-semibold">Vente enregistrée, en attente d'encaissement</h2>
           <p className="text-sm">
-            {recu.operation} — facture n° {recu.idFacture} : {formateurFcfa.format(recu.total)} {infosEntreprise?.entreprise.devise ?? "FCFA"} restent dus.
+            {recu.operation} — facture n° {numeroDeFacture(recu)} : {formateurFcfa.format(recu.total)} {infosEntreprise?.entreprise.devise ?? "FCFA"} restent dus.
           </p>
           <p className="text-sm text-muted-foreground">
             Une facture sans encaissement ne s'imprime pas et ne se transmet pas au client. Le ticket sera disponible dès le premier encaissement, même partiel.
@@ -139,7 +140,7 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
   const devise = infosEntreprise?.entreprise.devise ?? "FCFA";
   const documentA5: DocumentA5 = {
     titre: "Facture",
-    numero: `N° ${recu.idFacture}`,
+    numero: `N° ${numeroDeFacture(recu)}`,
     date: `${duplicata ? "Vente du " : ""}${formateurDateHeure.format(lireDateServeur(recu.dateHeure))}`,
     client: recu.nomClient,
     operation: recu.numeroAbonnement !== null ? `${recu.operation} — abonnement n° ${recu.numeroAbonnement}` : recu.operation,

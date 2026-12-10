@@ -96,7 +96,8 @@ async function journal(du: string, au: string) {
   const csv = (await reussi("GET", `/export-comptable/ventes?du=${du}&au=${au}`)) as string;
   return csv.replace(/^﻿/, "").trim().split(/\r?\n/).slice(1).map((l) => {
     const c = l.split(";");
-    return { date: c[0], idFacture: Number(c[1]), type: c[2], detail: c[6], ttc: Number(c[7]), tva: Number(c[8]), encaisse: Number(c[10]), reste: Number(c[11]) };
+    // la colonne porte le numéro « MMAA-rang » : on revient à l'identifiant pour comparer
+    return { date: c[0], idFacture: db.select().from(schema.facture).where(eq(schema.facture.numero, c[1])).get()!.idFacture, type: c[2], detail: c[6], ttc: Number(c[7]), tva: Number(c[8]), encaisse: Number(c[10]), reste: Number(c[11]) };
   });
 }
 const ventilation = async (jour: string) =>
@@ -455,7 +456,7 @@ describe("le duplicata d'un reçu dit ce que le client doit vraiment", () => {
     const recu = await reussi("GET", `/factures/${v.idFacture}/recu`);
 
     expect(recu.paiements.map((p: any) => p.montant)).toEqual([5000]);
-    expect(recu.avoirs).toEqual([{ idFacture: avoir.idFactureAvoir, dateHeure: "2026-10-01 08:00:00", montant: -3000 }]);
+    expect(recu.avoirs).toEqual([{ idFacture: avoir.idFactureAvoir, numeroFacture: factureDe(avoir.idFactureAvoir).numero, dateHeure: "2026-10-01 08:00:00", montant: -3000 }]);
     expect(recu.rembourse).toBe(0);
     expect(recu.soldeDu).toBe(4000);
   });

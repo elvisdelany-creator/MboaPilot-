@@ -1,3 +1,4 @@
+import { numeroFactureDe } from "./modules/factures/numero-facture.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
@@ -310,7 +311,7 @@ describe("GET /api/v1/export-comptable (journal des ventes et des encaissements)
     expect(reponse.headers["content-disposition"]).toContain("journal-ventes-2026-11-01-2026-11-30.csv");
     const [entete, ligne] = reponse.body.split("\r\n");
     expect(entete.startsWith("Date;N° facture;Type")).toBe(true);
-    expect(ligne.startsWith(`03/11/2026;${f.idFacture};Vente`)).toBe(true);
+    expect(ligne.startsWith(`03/11/2026;${numeroFactureDe(db, f.idFacture)};Vente`)).toBe(true);
   });
 
   it("télécharge le journal des encaissements, avec la référence du virement à chercher sur le relevé", async () => {

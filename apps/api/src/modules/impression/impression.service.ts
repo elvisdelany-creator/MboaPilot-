@@ -1,3 +1,4 @@
+import { numeroFactureDe } from "../factures/numero-facture.js";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
@@ -81,6 +82,7 @@ export async function imprimerTicket(db: Db, fournisseur: FournisseurImpression,
 
   const donnees = construireTicketEscPos({
     ...params.ticket,
+    numeroFacture: numeroFactureDe(db, params.ticket.idFacture),
     reperes: lignesReperes(reperesFacture(db, params.ticket.idFacture)),
     promo: promoAAfficher(entreprise.messagePromo, entreprise.promoJusquau, jourDouala()),
     entreprise: { nom: entreprise.nom, devise: entreprise.devise, mentionsLegales: entreprise.mentionsLegales },

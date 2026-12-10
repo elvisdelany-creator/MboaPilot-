@@ -1,4 +1,4 @@
-import { messageRelanceEcheance, type DonneesRelanceEcheance } from "./message-relance.js";
+import { assemblerRelance, messageRelanceEcheance, salutation, type DestinataireRelance, type DonneesAbonnementRelance, type DonneesRelanceEcheance } from "./message-relance.js";
 import { joursAvantEcheance } from "./alertes-echeance.js";
 import { telephoneValide } from "./telephone.js";
 
@@ -28,19 +28,13 @@ export function lienWhatsApp(telephone: string, message: string): string | null 
   return numero ? `https://wa.me/${numero}?text=${encodeURIComponent(message)}` : null;
 }
 
-export interface DonneesAbonnementExpire {
-  entreprise: string; // nom de la boutique, vide si inconnu
-  libelleAbonnement: string; // ex. « CANAL+ EVASION »
-  numeroAbonnement: number;
-  dateFin: string; // déjà au format JJ/MM/AAAA
-}
+export type DonneesAbonnementExpire = DonneesAbonnementRelance;
 
 // campagne de reconquête : l'abonnement est déjà expiré (les relances d'échéance, elles, parlent d'une échéance à venir)
 export function messageAbonnementExpire(donnees: DonneesAbonnementExpire): string {
-  const boutique = donnees.entreprise.trim();
-  const phrase = `votre abonnement ${donnees.libelleAbonnement} n°${donnees.numeroAbonnement} a expiré le ${donnees.dateFin}.`;
-  const texte = boutique ? `${boutique} : ${phrase}` : phrase.charAt(0).toUpperCase() + phrase.slice(1);
-  return `${texte} Réabonnez-vous pour retrouver vos chaînes.`;
+  const texte = `${salutation(donnees.client)}, vos programmes ${donnees.famille} vous attendent ! Votre formule ${donnees.formule} a expiré le ${donnees.dateFin}. Réabonnez-vous et retrouvez vos chaînes.`;
+  const contact = donnees.contact?.trim();
+  return contact ? `${assemblerRelance(donnees.entreprise, texte)} ${contact}` : assemblerRelance(donnees.entreprise, texte);
 }
 
 // même texte que le SMS de relance, sans la ligne de contact : sur WhatsApp, le client répond directement à la boutique
@@ -59,8 +53,9 @@ export interface DonneesRelanceAbonnement {
   dateFin: string; // AAAA-MM-JJ
   aujourdHui: string; // AAAA-MM-JJ, jour de Douala (jourDouala())
   entreprise: string; // nom de la boutique, vide si inconnu
-  libelleAbonnement: string; // ex. « CANAL+ EVASION »
-  numeroAbonnement: number;
+  famille: string; // ex. « CANAL+ »
+  formule: string; // ex. « EVASION »
+  client: DestinataireRelance;
 }
 
 // Relance d'un abonnement précis, depuis la fiche du client. Le message suit l'état réel ce jour-là : le statut enregistré peut retarder
@@ -70,7 +65,7 @@ export function relanceAbonnement(donnees: DonneesRelanceAbonnement): { evenemen
   if (donnees.statut === "RESILIE") return null;
   const dateFin = donnees.dateFin.split("-").reverse().join("/");
   const joursRestants = joursAvantEcheance(donnees.dateFin, donnees.aujourdHui);
-  const commun = { entreprise: donnees.entreprise, libelleAbonnement: donnees.libelleAbonnement, numeroAbonnement: donnees.numeroAbonnement, dateFin };
+  const commun = { entreprise: donnees.entreprise, famille: donnees.famille, formule: donnees.formule, client: donnees.client, dateFin };
   if (donnees.statut === "EXPIRE" || joursRestants < 0) {
     return { evenement: "ABONNEMENT_EXPIRE", message: messageAbonnementExpire(commun) };
   }

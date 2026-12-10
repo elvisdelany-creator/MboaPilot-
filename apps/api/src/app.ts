@@ -1,3 +1,4 @@
+import { ajouterNumerosFacture } from "./modules/factures/numero-facture.js";
 import Fastify from "fastify";
 import { gestionnaireErreurFastify, gestionnaireRouteInconnue } from "./lib/erreurs-api.js";
 import { creerGestionnaireInterfaceWeb } from "./lib/interface-web.js";
@@ -227,6 +228,10 @@ export function buildApp(db: Db, options: BuildAppOptions) {
       return reply.code(403).send({ erreur: messageModeDegrade(statut) });
     }
   });
+
+  // toute réponse qui cite une facture porte son numéro « MMAA-rang »
+  // synchrone : un crochet asynchrone différerait l'envoi, et les routes qui répondent sans « return reply » écriraient la réponse deux fois
+  app.addHook("preSerialization", (_request, _reply, reponse, fait) => fait(null, ajouterNumerosFacture(db, reponse)));
 
   // 10.1 : ce qui dépasse la formule souscrite est refusé, consultations d'export comptable comprises
   app.addHook("preHandler", async (request, reply) => {

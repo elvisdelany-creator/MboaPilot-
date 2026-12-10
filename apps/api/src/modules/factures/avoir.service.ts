@@ -1,3 +1,4 @@
+import { numeroFactureDe } from "./numero-facture.js";
 import { and, eq, sql } from "drizzle-orm";
 import { jourDouala, montantAvoirLigne } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
@@ -179,7 +180,7 @@ function creerAvoirSansTransaction(db: Db, params: CreerAvoirParams): AvoirResul
   if (params.resilierAbonnement) {
     const numeroAbonnement = abonnementActifOuvertPar(db, origine.idFacture);
     if (numeroAbonnement === null) throw new Error("Cette vente n'a ouvert aucun abonnement actif : il n'y a rien à résilier");
-    const resiliation = resilierAbonnement(db, { numeroAbonnement, userId: params.userId, aujourdHui: jourDouala(), motif: `vente corrigée par l'avoir n° ${factureAvoir.idFacture}` });
+    const resiliation = resilierAbonnement(db, { numeroAbonnement, userId: params.userId, aujourdHui: jourDouala(), motif: `vente corrigée par l'avoir n° ${numeroFactureDe(db, factureAvoir.idFacture)}` });
     abonnementResilie = numeroAbonnement;
     commissionAnnulee = resiliation.commissionAnnulee;
   }

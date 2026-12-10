@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { verifierEntier } from "../../lib/validation.js";
@@ -95,7 +95,7 @@ const NOMBRE_VENTES_RECENTES = 10;
 
 // les ventes du comptoir sans client : aucune fiche ne les montre, c'est d'ici qu'elles se corrigent. Les impayées ont leur propre liste
 // (« Ventes sans encaissement »). `numero` retrouve une vente ancienne à partir de son reçu.
-export function listerVentesSansClient(db: Db, siteId: number, numero?: number) {
+export function listerVentesSansClient(db: Db, siteId: number, numero?: string) {
   const requete = db
     .select()
     .from(schema.facture)
@@ -106,7 +106,8 @@ export function listerVentesSansClient(db: Db, siteId: number, numero?: number) 
         eq(schema.facture.statut, "VALIDEE"),
         isNull(schema.facture.idAbonne),
         isNull(schema.facture.annuleeLe),
-        numero === undefined ? undefined : eq(schema.facture.idFacture, numero),
+        // « 1226-1 » ; un reçu antérieur à ce format porte le numéro d'origine
+        numero === undefined ? undefined : or(eq(schema.facture.numero, numero), and(isNull(schema.facture.numero), eq(schema.facture.idFacture, Number(numero) || -1))),
       ),
     )
     .orderBy(desc(schema.facture.idFacture))

@@ -207,6 +207,7 @@ export function RecuVentePrintable({ infosEntreprise, logoUrl, recu, onNouvelleV
         )}
 
         <p className="text-xs">{duplicata ? "Vente du " : ""}{formateurDateHeure.format(lireDateServeur(recu.dateHeure))}</p>
+        <p className="text-xs font-semibold">Facture N° {numeroDeFacture(recu)}</p>
         {recu.nomClient && <p className="text-xs">Client : {recu.nomClient}</p>}
         <p className="text-xs">{recu.numeroAbonnement !== null ? `${recu.operation} — abonnement n° ${recu.numeroAbonnement}` : recu.operation}</p>
         {reperes?.map((repere) => (

@@ -22,7 +22,8 @@ export interface KitDifferentiel {
   formuleReference: FormuleReference;
 }
 
-export type Kit = KitPrixFixe | KitDecodeurVariable | KitDifferentiel;
+// promotions EN COURS sur le matériel, par formule (le serveur ne transmet que celles du jour)
+export type Kit = (KitPrixFixe | KitDecodeurVariable | KitDifferentiel) & { promosMateriel?: Record<number, number> };
 
 // 5.1.1, 5.6 à 5.8 : le prix d'un kit couvre le matériel ET la première formule (« Décodeur + installation + formule GLOBAL »,
 // « Décodeur + formule FULL 24H SPORT 3 MOIS »…). C'est vrai des kits à décodeur variable et à différentiel
@@ -32,6 +33,18 @@ export type Kit = KitPrixFixe | KitDecodeurVariable | KitDifferentiel;
 // Part du prix du kit à facturer EN PLUS de la ligne formule : le matériel
 // seul, pour que formule + kit ne compte jamais la formule deux fois.
 export function calculerPrixKitHorsFormule(kit: Kit, formuleChoisie: FormuleReference): number {
+  return calculerPromoKit(kit, formuleChoisie)?.promo ?? materielAuTarifNormal(kit, formuleChoisie);
+}
+
+// la promotion qui s'applique, avec le prix normal qu'elle remplace ; null sans promotion (ou si elle n'est plus une réduction)
+export function calculerPromoKit(kit: Kit, formuleChoisie: FormuleReference): { normal: number; promo: number } | null {
+  const promo = kit.promosMateriel?.[formuleChoisie.idFormule];
+  if (promo === undefined) return null;
+  const normal = materielAuTarifNormal(kit, formuleChoisie);
+  return promo < normal ? { normal, promo } : null;
+}
+
+export function materielAuTarifNormal(kit: Kit, formuleChoisie: FormuleReference): number {
   const prixKit = calculerPrixKit(kit, formuleChoisie);
   const materiel = prixKit - formuleChoisie.prix;
   // un prix fixe inférieur à la formule choisie ne couvre pas cette formule : pas de matériel à prix négatif

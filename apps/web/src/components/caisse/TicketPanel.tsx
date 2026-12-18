@@ -1,6 +1,6 @@
 import { libelleAvecDuree, NOMBRE_PERIODES_MAX } from "@mboapilot/shared";
 import { useEffect, useState } from "react";
-import { ArrowUpCircle, FileText, Wrench } from "lucide-react";
+import { ArrowUpCircle, FileText, Wrench, TriangleAlert } from "lucide-react";
 import { excedentEncaissementSuspect } from "@mboapilot/shared";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmationSurpaiementDialog } from "@/components/shared/ConfirmationSurpaiementDialog";
-import { calculerPrixKitHorsFormuleSecurise } from "@/lib/prix-kit";
+import { calculerPrixKitHorsFormuleSecurise, promoKitSecurisee } from "@/lib/prix-kit";
 import type { Abonne, CatalogueKit, ComptePartage, Formule, NouvelAbonne, ParcoursPaiementMobile } from "@/lib/types";
 
 // 3.2.2, 5.4.2 : option complémentaire compatible avec la formule
@@ -115,6 +115,8 @@ export function TicketPanel({
     kitSelectionne && formuleSelectionnee
       ? calculerPrixKitHorsFormuleSecurise(kitSelectionne, { idFormule: formuleSelectionnee.idFormule, prix: formuleSelectionnee.prix })
       : 0;
+  const promoKit =
+    kitSelectionne && formuleSelectionnee ? promoKitSecurisee(kitSelectionne, { idFormule: formuleSelectionnee.idFormule, prix: formuleSelectionnee.prix }) : null;
   const prixKitNonConfigure = kitSelectionne !== null && prixKitHorsFormule === null;
   const optionsSelectionnees = optionsCompatibles.filter((o) => idsOptionsSelectionnees.includes(o.idOption));
   const prixOptions = optionsSelectionnees.reduce((somme, o) => somme + o.prixApplique, 0);
@@ -232,8 +234,20 @@ export function TicketPanel({
             <li className="flex items-center justify-between text-sm">
               <span className="text-card-foreground">{kitSelectionne.libelle} — matériel</span>
               <span className="tabular-nums font-medium text-card-foreground">
-                {prixKitHorsFormule !== null ? `${formateurFcfa.format(prixKitHorsFormule)} FCFA` : "Prix non configuré"}
+                {prixKitHorsFormule !== null ? `${formateurFcfa.format(promoKit?.normal ?? prixKitHorsFormule)} FCFA` : "Prix non configuré"}
               </span>
+            </li>
+          )}
+          {promoKit && (
+            <li className="flex items-center justify-between text-sm">
+              <span className="text-card-foreground">Promotion</span>
+              <span className="tabular-nums font-medium text-card-foreground">−{formateurFcfa.format(promoKit.normal - promoKit.promo)} FCFA</span>
+            </li>
+          )}
+          {kitSelectionne?.compositionVide && (
+            <li role="status" className="flex items-start gap-1.5 text-xs text-destructive">
+              <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+              <span>Ce kit n'a pas de composition : la vente ne retirera rien du stock.</span>
             </li>
           )}
           {prixKitNonConfigure && (

@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { calculerDateFin, calculerPrixKitHorsFormule, extraireTaxeDuTTC } from "@mboapilot/shared";
+import { calculerDateFin, calculerPrixKitHorsFormule, materielAuTarifNormal, extraireTaxeDuTTC } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { creerAbonne, type AbonneInput } from "../abonnes/abonne.repository.js";
@@ -142,13 +142,17 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
   // 5.1.1 : part matériel du kit — le kit embarque sa formule de départ (sauf
   // PRIX_FIXE), qui figure déjà sur la ligne formule : jamais comptée deux fois
   let prixKitHorsFormule = 0;
+  let remisePromoKit = 0;
   if (params.idKit !== undefined) {
     kitRow = db.select().from(schema.kit).where(eq(schema.kit.idKit, params.idKit)).get();
     if (!kitRow) throw new Error(`Kit ${params.idKit} introuvable`);
     // 5.1, 6.2 : la commission CANAL+ dépend de la famille de la formule et de la vente d'un kit — un kit d'une
     // autre famille déclencherait une commission sur un matériel qui n'est pas de cette famille
     if (kitRow.idFamille !== formule.idFamille) throw new Error(`Le kit "${kitRow.libelle}" doit appartenir à la même famille que la formule "${formule.libelle}"`);
-    prixKitHorsFormule = calculerPrixKitHorsFormule(construireKitCalcul(db, kitRow), { idFormule: formule.idFormule, prix: formule.prix });
+    const calcul = construireKitCalcul(db, kitRow, params.aujourdHui);
+    const choisie = { idFormule: formule.idFormule, prix: formule.prix };
+    prixKitHorsFormule = calculerPrixKitHorsFormule(calcul, choisie);
+    remisePromoKit = materielAuTarifNormal(calcul, choisie) - prixKitHorsFormule;
   }
 
   // 3.2.2, 5.4.2 : "Complément payant rattachable à une ou plusieurs
@@ -190,7 +194,7 @@ function recruterAbonneSansTransaction(db: Db, params: RecruterAbonneParams): Re
     .run();
 
   if (kitRow) {
-    db.insert(schema.ligneVente).values({ idFacture: facture.idFacture, idKit: kitRow.idKit, prixApplique: prixKitHorsFormule }).run();
+    db.insert(schema.ligneVente).values({ idFacture: facture.idFacture, idKit: kitRow.idKit, prixApplique: prixKitHorsFormule, remise: remisePromoKit }).run();
     // 5.1, 5.2 : le kit est un "produit composé" — décrémente le stock de chacun de ses composants
     decrementerComposantsKit(db, { idKit: kitRow.idKit, siteId: params.siteId, userId: params.userId });
     // 3.2.2, 7.1 : matériel effectivement installé (décodeur/carte d'accès)

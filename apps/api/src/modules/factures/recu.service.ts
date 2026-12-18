@@ -67,7 +67,7 @@ export function construireRecuFacture(db: Db, idFacture: number): RecuFacture {
         ? `${libelleKit} — matériel`
         : libelleAvecDuree(libelleLigneVente({ produit: null, kit: null, option: libelleOption, formule: libelleFormule }), ligne.quantite, dureeCycles ?? 1);
     // prix_applique est le net facturé : le prix catalogue de la ligne est net + remise
-    return ligneAvecRemise(libelle, ligne.prixApplique + ligne.remise, ligne.remise, libelleProduit ? `Remise — ${libelleProduit}` : "Remise");
+    return ligneAvecRemise(libelle, ligne.prixApplique + ligne.remise, ligne.remise, libelleProduit ? `Remise — ${libelleProduit}` : libelleKit ? "Promotion" : "Remise");
   });
 
   const actifs = db

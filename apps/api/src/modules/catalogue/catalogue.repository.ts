@@ -3,6 +3,7 @@ import { normaliserLibelle, type Kit as KitCalcul } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 import { construireKitCalcul } from "./kit-mapper.js";
+import { materielAuTarifNormal } from "@mboapilot/shared";
 import { articleEquivalent, cleArticle } from "../stock/article-par-boutique.js";
 import { exigerCorpsObjet, verifierEntier } from "../../lib/validation.js";
 import { texteObligatoire } from "../../lib/champs-texte.js";
@@ -18,7 +19,7 @@ function exigerLibelleUnique(existants: { id: number; libelle: string }[], libel
   if (existants.some((e) => e.id !== idIgnore && normaliserLibelle(e.libelle) === normaliserLibelle(libelle))) throw new Error(message);
 }
 
-export type CatalogueKit = KitCalcul & { idKit: number; idFamille: number; libelle: string };
+export type CatalogueKit = KitCalcul & { idKit: number; idFamille: number; libelle: string; compositionVide: boolean };
 
 export interface CatalogueFamille {
   idFamille: number;
@@ -49,6 +50,8 @@ export function listerCatalogue(db: Db): CatalogueFamille[] {
         idKit: kit.idKit,
         idFamille: kit.idFamille,
         libelle: kit.libelle,
+        // sans composition, la vente ne retire rien du stock : la caisse le dit
+        compositionVide: listerComposantsKit(db, kit.idKit).length === 0,
         ...construireKitCalcul(db, kit),
       })),
     };
@@ -171,14 +174,35 @@ export function listerFormules(db: Db, idFamille: number) {
 export interface CreerOptionInput {
   libelle: string;
   prix: number;
+  idFamille?: number | null;
 }
+
+function exigerFamilleExistante(db: Db, idFamille: number | null | undefined) {
+  if (idFamille === null || idFamille === undefined) return;
+  verifierEntier(idFamille, "L'opérateur de l'option", { min: 1 });
+  if (!db.select().from(schema.familleAbonnement).where(eq(schema.familleAbonnement.idFamille, idFamille)).get()) throw new Error("Opérateur introuvable");
+}
+
+// les opérateurs auxquels l'option est déjà rattachée par ses formules
+function famillesRattachees(db: Db, idOption: number): number[] {
+  const lignes = db
+    .select({ idFamille: schema.formule.idFamille })
+    .from(schema.formuleOptionCompat)
+    .innerJoin(schema.formule, eq(schema.formuleOptionCompat.idFormule, schema.formule.idFormule))
+    .where(eq(schema.formuleOptionCompat.idOption, idOption))
+    .all();
+  return [...new Set(lignes.map((l) => l.idFamille))];
+}
+
+const nomFamille = (db: Db, idFamille: number) => db.select().from(schema.familleAbonnement).where(eq(schema.familleAbonnement.idFamille, idFamille)).get()?.libelle;
 
 export function creerOption(db: Db, input: CreerOptionInput, acteurId: number | null = null) {
   const libelle = libelleCatalogue(input.libelle, "Le libellé de l'option");
   exigerLibelleUnique(db.select().from(schema.optionComplement).all().map((o) => ({ id: o.idOption, libelle: o.libelle })), libelle, "Une option porte déjà ce libellé");
   verifierEntier(input.prix, "Le prix de l'option", { requis: true, nullable: false });
+  exigerFamilleExistante(db, input.idFamille);
   return db.transaction(() => {
-    const option = db.insert(schema.optionComplement).values({ libelle, prix: input.prix }).returning().get();
+    const option = db.insert(schema.optionComplement).values({ libelle, prix: input.prix, idFamille: input.idFamille ?? null }).returning().get();
     journaliserAudit(db, { acteurId, action: "CREATION", tableCible: "option_complement", idCible: option.idOption, apres: { libelle: option.libelle, prix: option.prix } });
     return option;
   });
@@ -187,6 +211,7 @@ export function creerOption(db: Db, input: CreerOptionInput, acteurId: number | 
 export interface ModifierOptionInput {
   libelle?: string;
   prix?: number;
+  idFamille?: number;
 }
 
 export function modifierOption(db: Db, idOption: number, input: ModifierOptionInput, acteurId: number | null = null) {
@@ -195,6 +220,11 @@ export function modifierOption(db: Db, idOption: number, input: ModifierOptionIn
     exigerLibelleUnique(db.select().from(schema.optionComplement).all().map((o) => ({ id: o.idOption, libelle: o.libelle })), libelle, "Une option porte déjà ce libellé", idOption);
   }
   verifierEntier(input.prix, "Le prix de l'option", { nullable: false });
+  if (input.idFamille !== undefined) {
+    exigerFamilleExistante(db, input.idFamille);
+    const autre = famillesRattachees(db, idOption).find((f) => f !== input.idFamille);
+    if (autre !== undefined) throw new Error(`Cette option est rattachée à une formule ${nomFamille(db, autre)} : détachez-la avant de changer son opérateur`);
+  }
 
   return db.transaction(() => {
     const avant = db.select().from(schema.optionComplement).where(eq(schema.optionComplement.idOption, idOption)).get();
@@ -203,12 +233,13 @@ export function modifierOption(db: Db, idOption: number, input: ModifierOptionIn
       .set({
         ...(libelle !== undefined && { libelle }),
         ...(input.prix !== undefined && { prix: input.prix }),
+        ...(input.idFamille !== undefined && { idFamille: input.idFamille }),
       })
       .where(eq(schema.optionComplement.idOption, idOption))
       .returning()
       .get();
     if (avant && apres) {
-      const diff = differencesAudit(avant, apres, ["libelle", "prix"]);
+      const diff = differencesAudit(avant, apres, ["libelle", "prix", "idFamille"]);
       if (diff) journaliserAudit(db, { acteurId, action: "MODIFICATION", tableCible: "option_complement", idCible: idOption, ...diff });
     }
     return apres;
@@ -219,6 +250,7 @@ export interface OptionAvecCompat {
   idOption: number;
   libelle: string;
   prix: number;
+  idFamille: number | null;
   formulesCompatibles: { idFormule: number; prixSurcharge: number | null }[];
 }
 
@@ -270,6 +302,17 @@ function lierOptionFormuleSansTransaction(db: Db, input: LierOptionFormuleInput,
     const diff = differencesAudit(existant, apres, ["prixSurcharge"]);
     if (diff) journaliserAudit(db, { acteurId, action: "MODIFICATION", tableCible: "formule_option_compat", idCible, ...diff });
     return apres;
+  }
+
+  // une option d'un opérateur ne s'attribue pas à la formule d'un autre
+  const formule = db.select().from(schema.formule).where(eq(schema.formule.idFormule, input.idFormule)).get();
+  const option = db.select().from(schema.optionComplement).where(eq(schema.optionComplement.idOption, input.idOption)).get();
+  if (formule && option) {
+    const autre = [option.idFamille, ...famillesRattachees(db, input.idOption)].find((f) => f !== null && f !== formule.idFamille);
+    if (autre !== undefined && autre !== null) {
+      throw new Error(`L'option « ${option.libelle} » est une option ${nomFamille(db, autre)} : elle ne s'attribue pas à une formule ${nomFamille(db, formule.idFamille)}`);
+    }
+    if (option.idFamille === null) db.update(schema.optionComplement).set({ idFamille: formule.idFamille }).where(eq(schema.optionComplement.idOption, input.idOption)).run();
   }
 
   const cree = db
@@ -517,5 +560,56 @@ export function listerComposantsKitPourSite(db: Db, idKit: number, siteId: numbe
   return listerComposantsKit(db, idKit).map((ligne) => {
     const modele = db.select().from(schema.produit).where(eq(schema.produit.idProduit, ligne.idProduit)).get()!;
     return { ...ligne, libelle: modele.libelle, manqueIci: modele.suiviStock === 1 && articleEquivalent(db, modele, siteId) === undefined };
+  });
+}
+
+// --- promotion sur le matériel d'un kit : la formule reste au tarif normal
+
+export interface DefinirPromoKitInput {
+  idKit: number;
+  idFormule: number;
+  prixMateriel: number;
+  dateDebut: string;
+  dateFin: string;
+}
+
+const estUnJour = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+
+export function listerPromosKit(db: Db, idKit: number) {
+  return db.select().from(schema.kitPromo).where(eq(schema.kitPromo.idKit, idKit)).all();
+}
+
+export function definirPromoKit(db: Db, input: DefinirPromoKitInput, acteurId: number | null = null) {
+  exigerCorpsObjet(input);
+  verifierEntier(input.idKit, "Le kit", { min: 1, requis: true, nullable: false });
+  verifierEntier(input.idFormule, "La formule", { min: 1, requis: true, nullable: false });
+  verifierEntier(input.prixMateriel, "Le prix promotionnel", { requis: true, nullable: false });
+  if (!estUnJour(input.dateDebut) || !estUnJour(input.dateFin)) throw new Error("Indiquez le premier et le dernier jour de la promotion");
+  if (input.dateFin < input.dateDebut) throw new Error("La promotion se termine avant de commencer");
+
+  const kit = db.select().from(schema.kit).where(eq(schema.kit.idKit, input.idKit)).get();
+  if (!kit) throw new Error("Kit introuvable");
+  const formule = db.select().from(schema.formule).where(eq(schema.formule.idFormule, input.idFormule)).get();
+  if (!formule || formule.idFamille !== kit.idFamille) throw new Error("Cette formule n'est pas de l'opérateur du kit");
+  // lève si le prix du matériel n'est pas configuré pour cette formule
+  const normal = materielAuTarifNormal(construireKitCalcul(db, kit), { idFormule: formule.idFormule, prix: formule.prix });
+  if (input.prixMateriel >= normal) throw new Error(`Le prix promotionnel doit être inférieur au prix normal du matériel (${normal} FCFA)`);
+
+  const valeurs = { idKit: input.idKit, idFormule: input.idFormule, prixMateriel: input.prixMateriel, dateDebut: input.dateDebut, dateFin: input.dateFin };
+  const idCible = `${input.idKit}:${input.idFormule}`;
+  return db.transaction(() => {
+    const avant = listerPromosKit(db, input.idKit).find((p) => p.idFormule === input.idFormule);
+    db.insert(schema.kitPromo).values(valeurs).onConflictDoUpdate({ target: [schema.kitPromo.idKit, schema.kitPromo.idFormule], set: valeurs }).run();
+    journaliserAudit(db, { acteurId, action: avant ? "MODIFICATION" : "CREATION", tableCible: "kit_promo", idCible, ...(avant && { avant }), apres: valeurs });
+    return valeurs;
+  });
+}
+
+export function supprimerPromoKit(db: Db, idKit: number, idFormule: number, acteurId: number | null = null) {
+  db.transaction(() => {
+    const avant = listerPromosKit(db, idKit).find((p) => p.idFormule === idFormule);
+    if (!avant) return;
+    db.delete(schema.kitPromo).where(and(eq(schema.kitPromo.idKit, idKit), eq(schema.kitPromo.idFormule, idFormule))).run();
+    journaliserAudit(db, { acteurId, action: "SUPPRESSION", tableCible: "kit_promo", idCible: `${idKit}:${idFormule}`, avant });
   });
 }

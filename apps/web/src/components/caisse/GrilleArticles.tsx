@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { calculerPrixKitSecurise } from "@/lib/prix-kit";
+import { calculerPrixKitSecurise, promoKitSecurisee } from "@/lib/prix-kit";
 import type { CatalogueFamille, Formule } from "@/lib/types";
 
 interface Props {
@@ -86,6 +86,7 @@ export function GrilleArticles({
               const actif = kit.idKit === idKitSelectionne;
               const prix = formuleSelectionnee ? calculerPrixKitSecurise(kit, { idFormule: formuleSelectionnee.idFormule, prix: formuleSelectionnee.prix }) : null;
               const nonConfigure = formuleSelectionnee !== null && prix === null;
+              const promo = formuleSelectionnee ? promoKitSecurisee(kit, { idFormule: formuleSelectionnee.idFormule, prix: formuleSelectionnee.prix }) : null;
               return (
                 <Card
                   key={kit.idKit}
@@ -106,11 +107,16 @@ export function GrilleArticles({
                   <span className="font-heading font-semibold text-card-foreground">{kit.libelle}</span>
                   <span className="text-lg font-semibold tabular-nums text-accent">
                     {prix !== null
-                      ? `${formateurFcfa.format(prix)} FCFA`
+                      ? `${formateurFcfa.format(promo ? prix - (promo.normal - promo.promo) : prix)} FCFA`
                       : formuleSelectionnee
                         ? "Prix non configuré"
                         : "Choisir une formule"}
                   </span>
+                  {promo && prix !== null && (
+                    <span className="text-xs text-card-foreground">
+                      Promotion · au lieu de <s className="tabular-nums">{formateurFcfa.format(prix)}</s>
+                    </span>
+                  )}
                 </Card>
               );
             })}

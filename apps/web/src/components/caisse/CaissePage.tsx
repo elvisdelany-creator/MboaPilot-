@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { calculerPrixKitHorsFormuleSecurise } from "@/lib/prix-kit";
+import { calculerPrixKitHorsFormuleSecurise, promoKitSecurisee } from "@/lib/prix-kit";
 import {
   chargerAbonnementsAbonne,
   chargerCatalogue,
@@ -432,12 +432,16 @@ export function CaissePage({ onNaviguer, onOuvrirCatalogueAdministration, abonne
     kitSelectionne && formuleSelectionnee
       ? calculerPrixKitHorsFormuleSecurise(kitSelectionne, { idFormule: formuleSelectionnee.idFormule, prix: formuleSelectionnee.prix })
       : 0;
+  const promoKit =
+    kitSelectionne && formuleSelectionnee ? promoKitSecurisee(kitSelectionne, { idFormule: formuleSelectionnee.idFormule, prix: formuleSelectionnee.prix }) : null;
   const remiseEffective = formuleSelectionnee ? Math.min(remise, plafondRemise(prixFormule)) : 0;
   const totalTicket = prixFormule - remiseEffective + (prixKitHorsFormule ?? 0) + prixOptions;
   const lignesTicket: LigneRecu[] = [
     // prix catalogue puis ligne « Remise » : les lignes du reçu totalisent le total, et le client voit sa remise
     ...(formuleSelectionnee ? ligneAvecRemise(libelleAvecDuree(formuleSelectionnee.libelle, nombrePeriodes, formuleSelectionnee.dureeCycles), prixFormule, remiseEffective) : []),
-    ...(kitSelectionne ? [{ libelle: `${kitSelectionne.libelle} — matériel`, montant: prixKitHorsFormule ?? 0 }] : []),
+    ...(kitSelectionne
+      ? ligneAvecRemise(`${kitSelectionne.libelle} — matériel`, promoKit?.normal ?? prixKitHorsFormule ?? 0, promoKit ? promoKit.normal - promoKit.promo : 0, "Promotion")
+      : []),
     ...optionsSelectionnees.map((o) => ({ libelle: libelleAvecDuree(o.libelle, nombrePeriodes, formuleSelectionnee?.dureeCycles ?? 1), montant: o.prixApplique * nombrePeriodes })),
   ];
 

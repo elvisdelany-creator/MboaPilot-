@@ -1418,7 +1418,7 @@ export async function chargerOptions(token: string): Promise<OptionCatalogue[]> 
   return lireJson<OptionCatalogue[]>(reponse);
 }
 
-export async function creerOptionRequete(token: string, payload: { libelle: string; prix: number }): Promise<OptionCatalogue> {
+export async function creerOptionRequete(token: string, payload: { libelle: string; prix: number; idFamille: number }): Promise<OptionCatalogue> {
   const reponse = await appelerServeur(`${BASE}/catalogue/options`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headersAuth(token) },
@@ -1427,7 +1427,7 @@ export async function creerOptionRequete(token: string, payload: { libelle: stri
   return lireJson<OptionCatalogue>(reponse);
 }
 
-export async function modifierOptionRequete(token: string, idOption: number, payload: { libelle?: string; prix?: number }): Promise<OptionCatalogue> {
+export async function modifierOptionRequete(token: string, idOption: number, payload: { libelle?: string; prix?: number; idFamille?: number }): Promise<OptionCatalogue> {
   const reponse = await appelerServeur(`${BASE}/catalogue/options/${idOption}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...headersAuth(token) },
@@ -1875,4 +1875,32 @@ export async function chargerEtatDemo(): Promise<EtatDemo> {
 export async function chargerVerificationFacture(idFacture: number, jeton: string): Promise<VerificationFacture> {
   const reponse = await appelerServeur(`${BASE}/verification/factures/${idFacture}/${jeton}`);
   return lireJson<VerificationFacture>(reponse);
+}
+
+// promotion sur le matériel d'un kit : un prix réduit pour une formule, entre deux jours compris
+export interface PromoKit {
+  idKit: number;
+  idFormule: number;
+  prixMateriel: number;
+  dateDebut: string;
+  dateFin: string;
+}
+
+export async function chargerPromosKit(token: string, idKit: number): Promise<PromoKit[]> {
+  const reponse = await appelerServeur(`${BASE}/catalogue/kits/${idKit}/promos`, { headers: headersAuth(token) });
+  return lireJson<PromoKit[]>(reponse);
+}
+
+export async function definirPromoKitRequete(token: string, payload: PromoKit): Promise<PromoKit> {
+  const reponse = await appelerServeur(`${BASE}/catalogue/kits/promos`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headersAuth(token) },
+    body: JSON.stringify(payload),
+  });
+  return lireJson<PromoKit>(reponse);
+}
+
+export async function supprimerPromoKitRequete(token: string, idKit: number, idFormule: number): Promise<void> {
+  const reponse = await appelerServeur(`${BASE}/catalogue/kits/${idKit}/promos/${idFormule}`, { method: "DELETE", headers: headersAuth(token) });
+  if (!reponse.ok) await lireJson<never>(reponse);
 }

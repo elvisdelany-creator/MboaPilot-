@@ -184,6 +184,8 @@ export const optionComplement = sqliteTable("option_complement", {
   idOption: integer("id_option").primaryKey({ autoIncrement: true }),
   libelle: text("libelle").notNull(),
   prix: integer("prix").notNull(),
+  // l'opérateur de l'option : elle ne se rattache qu'à ses formules. NULL : pas encore fixé (le premier rattachement le fait)
+  idFamille: integer("id_famille").references(() => familleAbonnement.idFamille),
 });
 
 export const formuleOptionCompat = sqliteTable("formule_option_compat", {
@@ -212,6 +214,17 @@ export const kitPrixDecodeur = sqliteTable("kit_prix_decodeur", {
   idKit: integer("id_kit").notNull().references(() => kit.idKit),
   idFormule: integer("id_formule").notNull().references(() => formule.idFormule),
   prixDecodeur: integer("prix_decodeur").notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.idKit, t.idFormule] }),
+}));
+
+// promotion sur le matériel d'un kit : prix réduit pour une formule, pendant une période (bornes comprises, jours de Douala)
+export const kitPromo = sqliteTable("kit_promo", {
+  idKit: integer("id_kit").notNull().references(() => kit.idKit),
+  idFormule: integer("id_formule").notNull().references(() => formule.idFormule),
+  prixMateriel: integer("prix_materiel").notNull(),
+  dateDebut: text("date_debut").notNull(),
+  dateFin: text("date_fin").notNull(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.idKit, t.idFormule] }),
 }));

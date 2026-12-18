@@ -29,7 +29,7 @@ export interface Formule {
   actif: number;
 }
 
-export type CatalogueKit = Kit & { idKit: number; idFamille: number; libelle: string };
+export type CatalogueKit = Kit & { idKit: number; idFamille: number; libelle: string; compositionVide: boolean };
 
 // 5.1.1, 8.8 : ligne brute d'un kit pour le back-office (à la différence de
 // CatalogueKit, qui est enrichi/calculé pour la vente)
@@ -62,6 +62,8 @@ export interface OptionCatalogue {
   idOption: number;
   libelle: string;
   prix: number;
+  // l'opérateur de l'option (null : pas encore fixé)
+  idFamille: number | null;
   formulesCompatibles: { idFormule: number; prixSurcharge: number | null }[];
 }
 

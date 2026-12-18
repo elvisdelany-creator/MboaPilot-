@@ -11,6 +11,10 @@ import {
   delierOptionFormule,
   lierOptionFormule,
   listerCatalogue,
+  listerPromosKit,
+  definirPromoKit,
+  supprimerPromoKit,
+  type DefinirPromoKitInput,
   listerComposantsKitPourSite,
   listerFamilles,
   listerFormules,
@@ -201,6 +205,36 @@ export function registerCatalogueRoutes(app: FastifyInstance, db: Db, guards: { 
     { preHandler: [guards.authRequis, guards.gestionCatalogue] },
     async (request, reply) => {
       supprimerPrixDecodeurKit(db, Number(request.params.idKit), Number(request.params.idFormule));
+      reply.code(204).send();
+    }
+  );
+
+  // promotion sur le matériel d'un kit — réservée à l'encadrement, comme les prix
+  app.get<{ Params: { idKit: string } }>(
+    "/api/v1/catalogue/kits/:idKit/promos",
+    { preHandler: [guards.authRequis, guards.gestionCatalogue] },
+    async (request, reply) => {
+      reply.code(200).send(listerPromosKit(db, Number(request.params.idKit)));
+    }
+  );
+
+  app.post<{ Body: DefinirPromoKitInput }>(
+    "/api/v1/catalogue/kits/promos",
+    { preHandler: [guards.authRequis, guards.gestionCatalogue] },
+    async (request, reply) => {
+      try {
+        reply.code(200).send(definirPromoKit(db, request.body, request.user.idUser));
+      } catch (erreur) {
+        envoyerErreur(reply, erreur);
+      }
+    }
+  );
+
+  app.delete<{ Params: { idKit: string; idFormule: string } }>(
+    "/api/v1/catalogue/kits/:idKit/promos/:idFormule",
+    { preHandler: [guards.authRequis, guards.gestionCatalogue] },
+    async (request, reply) => {
+      supprimerPromoKit(db, Number(request.params.idKit), Number(request.params.idFormule), request.user.idUser);
       reply.code(204).send();
     }
   );

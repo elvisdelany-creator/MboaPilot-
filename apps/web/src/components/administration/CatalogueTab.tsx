@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Plus, TriangleAlert } from "lucide-react";
 import {
   chargerCatalogue,
   chargerComposantsKit,
@@ -30,6 +30,7 @@ import { Separator } from "@/components/ui/separator";
 import { NouvelleFormuleDialog } from "./NouvelleFormuleDialog";
 import { NouvelleOptionDialog } from "./NouvelleOptionDialog";
 import { NouveauKitDialog } from "./NouveauKitDialog";
+import { PromosKit } from "./PromosKit";
 import { CatalogueDepartDialog } from "./CatalogueDepartDialog";
 import type { CatalogueFamille, Famille, Formule, KitBrut, OptionCatalogue, Produit } from "@/lib/types";
 
@@ -190,6 +191,7 @@ export function CatalogueTab() {
       setComposantProduitId((v) => ({ ...v, [idKit]: "" }));
       setComposantQuantite((v) => ({ ...v, [idKit]: "" }));
       rechargerFamilles();
+      rechargerCatalogueVente();
     } catch (erreur) {
       gererErreur(erreur, "Échec de l'enregistrement du composant.");
     }
@@ -412,12 +414,22 @@ export function CatalogueTab() {
                           </div>
                         )}
 
+                        <PromosKit
+                          idKit={k.idKit}
+                          libelleKit={k.libelle}
+                          formules={(formulesParFamille[famille.idFamille] ?? []).filter((f) => f.actif === 1)}
+                          onChange={rechargerCatalogueVente}
+                        />
+
                         <div className="space-y-1.5 border-t border-border pt-2">
                           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                             Composition (retirée du stock de la boutique qui vend)
                           </p>
                           {(composantsParKit[k.idKit] ?? []).length === 0 && (
-                            <p className="text-xs text-muted-foreground">Aucun composant.</p>
+                            <p role="status" className="flex items-start gap-1.5 text-xs text-destructive">
+                              <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                              <span>Composition vide : vendre ce kit ne retirera rien du stock.</span>
+                            </p>
                           )}
                           {(composantsParKit[k.idKit] ?? []).map((c) => (
                             <div key={c.idProduit} className="flex items-center justify-between text-xs text-muted-foreground">
@@ -503,7 +515,7 @@ export function CatalogueTab() {
               <Card className="gap-2 p-3">
                 <div className="flex items-center justify-between">
                   <p className="font-medium text-card-foreground">
-                    {o.libelle} <span className="font-normal text-muted-foreground">— {formateurFcfa.format(o.prix)} FCFA par défaut</span>
+                    {o.libelle} <span className="font-normal text-muted-foreground">— {formateurFcfa.format(o.prix)} FCFA par défaut{o.idFamille !== null && ` · ${familles.find((f) => f.idFamille === o.idFamille)?.libelle ?? ""}`}</span>
                   </p>
                   <Button
                     variant="outline"
@@ -540,7 +552,7 @@ export function CatalogueTab() {
                       <SelectValue placeholder="Lier à une formule…" />
                     </SelectTrigger>
                     <SelectContent>
-                      {toutesLesFormules.map((f) => (
+                      {toutesLesFormules.filter((f) => o.idFamille === null || f.idFamille === o.idFamille).map((f) => (
                         <SelectItem key={f.idFormule} value={String(f.idFormule)}>
                           {f.familleLibelle} — {f.libelle}
                         </SelectItem>
@@ -590,6 +602,7 @@ export function CatalogueTab() {
       <NouvelleOptionDialog
         ouvert={optionDialogOuvert}
         option={optionEnEdition}
+        familles={familles}
         onFerme={() => setOptionDialogOuvert(false)}
         onSucces={() => {
           setOptionDialogOuvert(false);

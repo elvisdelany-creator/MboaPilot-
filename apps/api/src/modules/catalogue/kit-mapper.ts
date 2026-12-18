@@ -1,11 +1,21 @@
-import { eq } from "drizzle-orm";
-import type { Kit as KitCalcul } from "@mboapilot/shared";
+import { and, eq, gte, lte } from "drizzle-orm";
+import { jourDouala, type Kit as KitCalcul } from "@mboapilot/shared";
 import type { Db } from "../../db/types.js";
 import * as schema from "../../db/schema.js";
 
 // construit le type calculable partagé (packages/shared) à partir d'une ligne kit en base —
 // factorisé pour être utilisé à la fois par le recrutement et la lecture du catalogue.
-export function construireKitCalcul(db: Db, kitRow: typeof schema.kit.$inferSelect): KitCalcul {
+export function construireKitCalcul(db: Db, kitRow: typeof schema.kit.$inferSelect, jour: string = jourDouala()): KitCalcul {
+  const promos = db
+    .select()
+    .from(schema.kitPromo)
+    .where(and(eq(schema.kitPromo.idKit, kitRow.idKit), lte(schema.kitPromo.dateDebut, jour), gte(schema.kitPromo.dateFin, jour)))
+    .all();
+  const tarif = construireTarif(db, kitRow);
+  return promos.length === 0 ? tarif : { ...tarif, promosMateriel: Object.fromEntries(promos.map((p) => [p.idFormule, p.prixMateriel])) };
+}
+
+function construireTarif(db: Db, kitRow: typeof schema.kit.$inferSelect): KitCalcul {
   switch (kitRow.reglePrix) {
     case "PRIX_FIXE":
       return { reglePrix: "PRIX_FIXE", prixFixe: kitRow.prixFixe ?? 0 };

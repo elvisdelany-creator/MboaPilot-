@@ -286,7 +286,7 @@ function chargerFamille(db: Db, donnees: FamilleDepart, acteurId: number | null,
       resultat.dejaPresents++;
       continue;
     }
-    const optionCree = creerOption(db, { libelle: o.libelle, prix: o.prix }, acteurId);
+    const optionCree = creerOption(db, { libelle: o.libelle, prix: o.prix, idFamille: famille.idFamille }, acteurId);
     resultat.crees.options++;
     for (const c of o.compatibles) {
       const id = idFormuleParLibelle.get(normaliserLibelle(c.formule));
